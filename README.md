@@ -4,16 +4,16 @@ A playable, responsive 3D Car Driving Simulator built with **HTML5, CSS3, JavaSc
 
 ## Features
 
-- **6 Playable Modes & Missions**
+- **6 Playable City Modes & Missions**
   1. **Free Drive** — Open city roaming with respawning bonus coins.
   2. **Checkpoint Challenge** — Pass through 8 sequential glowing checkpoints within the time limit.
-  3. **Parking Challenge** — Navigate around obstacles into the Parking Plaza and hold cleanly inside the target bay.
-  4. **Coin Collection** — Collect 15 golden coins across the city avenues before the timer expires.
-  5. **Obstacle Challenge** — Slalom through barriers and knockable traffic cones along the Southern Proving Course.
-  6. **Time Trial** — High-speed perimeter ring-road sprint through split gates to the Finish Arch.
+  3. **Parking Challenge** — Navigate around obstacles into the Parking Plaza and park cleanly inside the bay.
+  4. **Coin Collection** — Collect 15 golden coins across the city avenues before time runs out.
+  5. **Obstacle Challenge** — Slalom through barriers and knockable traffic cones on the Southern Proving Course.
+  6. **Time Trial** — High-speed perimeter ring-road sprint to the Finish Arch.
 - **4 Unlockable 3D Vehicles & Garage**
-  - **Apex GT**, **Urban Hatch**, **Titan SUV**, and **Hyperion V12**.
-  - Live 3D rotating showroom turntable, 8 metallic paint finishes, and coin-based unlocking persisted in `localStorage`.
+  - **BMW M4 Competition** (4-door sports sedan in British Racing Green), **Urban RS Hatch**, **Titan X5 SUV**, and **Hyperion GT-R**.
+  - Catmull-Rom smooth lofted body surfaces, twin-kidney grille, 4 doors & handles, transparent windows with visible interior & rotating steering wheel, carbon-fiber roof, forged Y-spoke alloy wheels, and 8 metallic paint finishes.
 - **Driving Physics & Cameras**
   - Smooth acceleration, braking, reverse gear, handbrake drifting, suspension pitch/roll, dynamic brake/reverse lights, and capsule collision resolution.
   - 3 Camera Modes: **Chase**, **First-Person Driver**, and **Far Overhead** (`C` key or HUD camera button).
@@ -40,8 +40,8 @@ Car game/
     ├── config.js        # Cars, colors, missions, and localStorage manager
     ├── audio.js         # Procedural Web Audio API sound engine
     ├── textures.js      # Procedural CanvasTexture generators
-    ├── carBuilder.js    # 3D procedural car models & animations
-    ├── world.js         # 3D city environment & static colliders
+    ├── carBuilder.js    # Smooth Catmull-Rom lofted 4-door BMW M4 & garage fleet
+    ├── world.js         # Restored city map with architectural LOD buildings & traffic lights
     ├── physics.js       # Vehicle physics & collision detection
     ├── input.js         # Keyboard + multi-touch pointer input
     ├── missions.js      # Mission rules, markers & scoring

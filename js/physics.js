@@ -1,6 +1,6 @@
 /**
- * Vehicle Physics & Collision Engine
- * Hybrid bicycle/grip-slip physics with suspension tilt and 3-circle capsule collision resolution.
+ * Vehicle Physics & Collision Engine (Restored City Grid)
+ * Smooth arcade-sim grip/drift physics with suspension tilt and 3-circle capsule collision.
  */
 (function (global) {
   'use strict';
@@ -18,6 +18,7 @@
   CarPhysics.prototype.reset = function (x, z, heading) {
     this.x = x || 0;
     this.z = z || 0;
+    this.y = 0;
     this.heading = heading || 0;
     this.vx = 0;
     this.vz = 0;
@@ -54,72 +55,61 @@
     var isReversing = false;
     var targetPitch = 0;
 
-    // Longitudinal forces
     if (throttle > 0) {
       if (forwardVel < -1.0) {
         forwardVel += cfg.brakeForce * dt;
         isBraking = true;
-        targetPitch = 0.03;
+        targetPitch = -0.024;
       } else {
         var speedRatio = Math.max(0, forwardVel / cfg.maxSpeed);
-        var torqueFactor = Math.max(0.22, 1.0 - speedRatio * 0.65);
+        var torqueFactor = Math.max(0.22, 1.0 - speedRatio * 0.64);
         forwardVel += cfg.accel * torqueFactor * dt;
-        targetPitch = -0.025 * torqueFactor;
+        targetPitch = 0.020 * torqueFactor;
       }
     } else if (backward > 0) {
       if (forwardVel > 0.8) {
         forwardVel -= cfg.brakeForce * dt;
         isBraking = true;
-        targetPitch = 0.038;
+        targetPitch = -0.032;
       } else {
         forwardVel -= cfg.accel * 0.68 * dt;
         isReversing = true;
-        targetPitch = 0.018;
+        targetPitch = -0.015;
       }
     } else {
-      // Rolling resistance
       forwardVel *= Math.exp(-0.95 * dt);
       if (Math.abs(forwardVel) < 0.08) forwardVel = 0;
     }
 
-    // Handbrake
     if (handbrake) {
       forwardVel *= Math.exp(-cfg.handbrakeDrag * dt);
       isBraking = true;
-      if (Math.abs(forwardVel) > 2) targetPitch = 0.032;
+      if (Math.abs(forwardVel) > 2) targetPitch = -0.026;
     }
 
-    // Aerodynamic drag & speed clamps
     forwardVel = Math.max(-cfg.reverseSpeed, Math.min(cfg.maxSpeed, forwardVel));
 
-    // Steering smoothing & speed sensitivity
     var absSpeed = Math.abs(forwardVel);
-    var maxSteerVisual = 0.48;
+    var maxSteerVisual = 0.46;
     var highSpeedDamp = 1.0 - Math.min(0.45, (absSpeed / cfg.maxSpeed) * 0.45);
     var targetSteer = steerRaw * maxSteerVisual * highSpeedDamp;
-    var steerRate = steerRaw !== 0 ? 7.5 : 10.5;
+    var steerRate = steerRaw !== 0 ? 7.6 : 10.6;
     this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, steerRate * dt);
 
-    // Heading integration
-    var moveFactor = Math.min(1, absSpeed / 5.5);
+    var moveFactor = Math.min(1, absSpeed / 5.4);
     var dirSign = forwardVel >= -0.15 ? 1 : -1;
     var angularRate = (this.steerAngle / maxSteerVisual) * cfg.turnSpeed * moveFactor * dirSign;
-    if (handbrake && absSpeed > 5) {
-      angularRate *= 1.28;
-    }
+    if (handbrake && absSpeed > 5) angularRate *= 1.26;
     this.heading += angularRate * dt;
 
-    // Recompute basis after turning
     fx = -Math.sin(this.heading);
     fz = -Math.cos(this.heading);
     rx = Math.cos(this.heading);
     rz = -Math.sin(this.heading);
 
-    // Lateral grip (drift when handbrake or sharp fast turn)
     var activeGrip = handbrake ? cfg.driftGrip : cfg.grip;
     lateralVel *= Math.exp(-activeGrip * dt);
 
-    // Recombine world velocity
     this.vx = fx * forwardVel + rx * lateralVel;
     this.vz = fz * forwardVel + rz * lateralVel;
 
@@ -128,23 +118,19 @@
     this.x += this.vx * dt;
     this.z += this.vz * dt;
 
-    // Visual body roll & pitch
-    var targetRoll = -angularRate * Math.min(1, absSpeed / 18) * 0.035;
+    var targetRoll = -angularRate * Math.min(1, absSpeed / 18) * 0.032;
     this.pitch += (targetPitch - this.pitch) * Math.min(1, 10 * dt);
     this.roll += (targetRoll - this.roll) * Math.min(1, 10 * dt);
 
     this.isBraking = isBraking;
     this.isReversing = isReversing && forwardVel < -0.25;
 
-    // Skid amount for audio + tire smoke
     var slipRatio = Math.min(1, Math.abs(lateralVel) / 6.5);
     var handbrakeSkid = (handbrake && absSpeed > 6) ? 0.65 : 0;
     this.skidIntensity = Math.max(slipRatio, handbrakeSkid);
 
-    // Resolve collisions against static AABBs and mission dynamic obstacles
-    this.resolveCollisions(staticColliders, dynamicObstacles, onCollide, dt);
+    this.resolveCollisions(staticColliders, dynamicObstacles, onCollide);
 
-    // Refresh scalar velocities post-collision
     this.forwardVel = this.vx * fx + this.vz * fz;
     this.lateralVel = this.vx * rx + this.vz * rz;
 
@@ -167,16 +153,19 @@
     var offsets = [-offsetDist, 0, offsetDist];
 
     var allBoxes = staticColliders || [];
-
-    // Helper for pushing car out of an AABB
     var self = this;
+
     function testAABBList(list, isMissionBarrier) {
       for (var i = 0; i < list.length; i++) {
         var box = list[i];
+        // Quick broadphase AABB skip
+        if (Math.abs(self.x - (box.minX + box.maxX) * 0.5) > (box.maxX - box.minX) * 0.5 + cfg.halfLength + 2 ||
+            Math.abs(self.z - (box.minZ + box.maxZ) * 0.5) > (box.maxZ - box.minZ) * 0.5 + cfg.halfLength + 2) {
+          continue;
+        }
         for (var c = 0; c < offsets.length; c++) {
           var cx = self.x + fx * offsets[c];
           var cz = self.z + fz * offsets[c];
-
           var closestX = Math.max(box.minX, Math.min(cx, box.maxX));
           var closestZ = Math.max(box.minZ, Math.min(cz, box.maxZ));
           var dx = cx - closestX;
@@ -191,7 +180,6 @@
               nz = dz / dist;
               pen = circleRadius - dist;
             } else {
-              // Deep overlap fallback: push toward nearest box face
               var leftPen = cx - box.minX;
               var rightPen = box.maxX - cx;
               var topPen = cz - box.minZ;
@@ -209,10 +197,8 @@
             var vn = self.vx * nx + self.vz * nz;
             if (vn < 0) {
               var impactSpeed = -vn;
-              var restitution = 0.24;
-              self.vx -= (1 + restitution) * vn * nx;
-              self.vz -= (1 + restitution) * vn * nz;
-              // Slight wall-scrape friction
+              self.vx -= 1.24 * vn * nx;
+              self.vz -= 1.24 * vn * nz;
               self.vx *= 0.92;
               self.vz *= 0.92;
 
@@ -230,7 +216,6 @@
 
     testAABBList(allBoxes, false);
 
-    // Dynamic mission obstacles (knockable cones + mission barriers)
     if (dynamicObstacles && dynamicObstacles.length > 0) {
       var missionBoxes = [];
       for (var k = 0; k < dynamicObstacles.length; k++) {
@@ -250,7 +235,6 @@
               var nx = dx / d;
               var nz = dz / d;
               var impact = Math.hypot(this.vx, this.vz);
-              // Knock the cone away!
               obs.vx = nx * Math.max(5, impact * 0.85) + (Math.random() - 0.5) * 2;
               obs.vz = nz * Math.max(5, impact * 0.85) + (Math.random() - 0.5) * 2;
               obs.vy = Math.min(7, Math.max(2.5, impact * 0.28));
@@ -258,7 +242,6 @@
               obs.x += nx * (minDist - d + 0.15);
               obs.z += nz * (minDist - d + 0.15);
 
-              // Minor speed bump on car
               this.vx *= 0.94;
               this.vz *= 0.94;
 

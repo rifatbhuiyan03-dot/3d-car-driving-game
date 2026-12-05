@@ -1,7 +1,7 @@
 /**
- * Mission & Objective Manager
- * Handles all 6 driving modes, 3D markers (checkpoints, coins, parking bay, obstacles,
- * finish gates), dynamic cone physics, and win/fail logic.
+ * City Mission & Objective Manager (Restored Original 6 City Missions)
+ * Zero floating cyan arrow above player car; keeps all 3D gates, parking bay,
+ * coins, knockable cones, barriers, and minimap target progression intact.
  */
 (function (global) {
   'use strict';
@@ -22,7 +22,7 @@
     this.coins = [];
     this.checkpoints = [];
     this.checkpointIndex = 0;
-    this.dynamicObstacles = []; // { type: 'cone'|'barrier', ... }
+    this.dynamicObstacles = [];
     this.parkingBayMesh = null;
     this.parkingBayOutlineMat = null;
     this.parkHoldTimer = 0;
@@ -33,7 +33,9 @@
 
   MissionManager.prototype.clear = function () {
     while (this.missionGroup.children.length > 0) {
-      this.missionGroup.remove(this.missionGroup.children[0]);
+      var child = this.missionGroup.children[0];
+      this.missionGroup.remove(child);
+      if (global.disposeObject3D) global.disposeObject3D(child);
     }
     this.coins = [];
     this.checkpoints = [];
@@ -85,17 +87,16 @@
       metalness: 0.85,
       roughness: 0.2
     });
-    var disc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.22, 18), coinMat);
+    var disc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.22, 16), coinMat);
     disc.rotation.x = Math.PI / 2;
-    disc.castShadow = true;
 
     var ringMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
       side: THREE.DoubleSide
     });
-    var ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.22, 20), ringMat);
+    var ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.22, 18), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = -1.05;
 
@@ -123,14 +124,13 @@
     base.position.y = 0.05;
 
     var body = new THREE.Mesh(
-      new THREE.ConeGeometry(0.26, 0.82, 12),
+      new THREE.ConeGeometry(0.26, 0.82, 10),
       new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 })
     );
     body.position.y = 0.46;
-    body.castShadow = true;
 
     var stripe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.20, 0.22, 12),
+      new THREE.CylinderGeometry(0.14, 0.20, 0.22, 10),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 0.15 })
     );
     stripe.position.y = 0.50;
@@ -157,7 +157,7 @@
     var tex = global.TextureFactory.createBarrierTexture();
     tex.wrapS = THREE.RepeatWrapping;
     tex.repeat.set(Math.max(1, Math.round(Math.max(w, d) / 2.2)), 1);
-    var mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+    var mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 });
     var mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.25, d), mat);
     mesh.position.set(x, 0.625, z);
     mesh.castShadow = true;
@@ -182,35 +182,34 @@
     var ringMat = new THREE.MeshBasicMaterial({
       color: isFinish ? 0x22c55e : 0x38bdf8,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.78,
       side: THREE.DoubleSide
     });
-    var groundRing = new THREE.Mesh(new THREE.RingGeometry(radius - 0.75, radius, 32), ringMat);
+    var groundRing = new THREE.Mesh(new THREE.RingGeometry(radius - 0.75, radius, 28), ringMat);
     groundRing.rotation.x = -Math.PI / 2;
     groundRing.position.y = 0.08;
 
     var beamMat = new THREE.MeshBasicMaterial({
       color: isFinish ? 0x4ade80 : 0x38bdf8,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.20,
       side: THREE.DoubleSide,
       depthWrite: false
     });
-    var beam = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.75, radius * 0.85, 18, 20, 1, true), beamMat);
-    beam.position.y = 9;
+    var beam = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.75, radius * 0.85, 16, 18, 1, true), beamMat);
+    beam.position.y = 8;
 
-    // Arch pillars for clear 3D visual landmark
     var pillarMat = new THREE.MeshStandardMaterial({
       color: isFinish ? 0x16a34a : 0x0284c7,
       emissive: isFinish ? 0x22c55e : 0x0ea5e9,
-      emissiveIntensity: 0.4
+      emissiveIntensity: 0.42
     });
-    var pLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 6, 10), pillarMat);
-    pLeft.position.set(-radius * 0.85, 3, 0);
-    var pRight = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 6, 10), pillarMat);
-    pRight.position.set(radius * 0.85, 3, 0);
-    var crossbar = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.8, 0.65, 0.65), pillarMat);
-    crossbar.position.set(0, 6.1, 0);
+    var pLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 5.8, 10), pillarMat);
+    pLeft.position.set(-radius * 0.85, 2.9, 0);
+    var pRight = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 5.8, 10), pillarMat);
+    pRight.position.set(radius * 0.85, 2.9, 0);
+    var crossbar = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.8, 0.6, 0.6), pillarMat);
+    crossbar.position.set(0, 5.9, 0);
 
     group.add(groundRing, beam, pLeft, pRight, crossbar);
     this.missionGroup.add(group);
@@ -233,7 +232,6 @@
     for (var i = 0; i < spots.length; i++) {
       this._spawnCoin(spots[i][0], spots[i][1]);
     }
-    // Fun cones along South Proving edge
     for (var cx = -50; cx <= 50; cx += 20) {
       this._spawnCone(cx, 124);
     }
@@ -268,7 +266,7 @@
         cp.visual.ringMat.color.setHex(isLast ? 0x22c55e : 0xfacc15);
         cp.visual.ringMat.opacity = 0.92;
         cp.visual.beamMat.color.setHex(isLast ? 0x4ade80 : 0xfacc15);
-        cp.visual.beamMat.opacity = 0.28;
+        cp.visual.beamMat.opacity = 0.25;
       } else if (i === this.checkpointIndex + 1) {
         cp.visual.group.visible = true;
         cp.visual.ringMat.color.setHex(0x38bdf8);
@@ -282,11 +280,9 @@
   };
 
   MissionManager.prototype._setupParking = function (bay) {
-    // Glowing target parking bay
     var group = new THREE.Group();
     group.position.set(bay.x, 0.06, bay.z);
 
-    // Bay is length=7.4 along X, width=4.4 along Z
     var floorMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
@@ -294,14 +290,10 @@
       side: THREE.DoubleSide
     });
     var pad = new THREE.Mesh(new THREE.PlaneGeometry(bay.length, bay.width).rotateX(-Math.PI / 2), floorMat);
-
-    // Outline frame
     var borderGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(bay.length, 0.12, bay.width));
-    var borderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
-    var border = new THREE.LineSegments(borderGeo, borderMat);
+    var border = new THREE.LineSegments(borderGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
     border.position.y = 0.08;
 
-    // Corner beacons
     var postGeo = new THREE.CylinderGeometry(0.14, 0.14, 1.4, 8);
     var postMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.7 });
     var corners = [
@@ -321,11 +313,10 @@
     this.parkingBayMesh = group;
     this.parkingBayOutlineMat = floorMat;
 
-    // Obstacles in Parking Plaza creating a fun approach lane
     this._spawnBarrier(38, 46, 2.2, 12);
     this._spawnBarrier(56, 74, 14, 2.2);
-    this._spawnBarrier(78, 52, 10, 2.0); // parked-car blocker above the bay
-    this._spawnBarrier(78, 72, 10, 2.0); // parked-car blocker below the bay
+    this._spawnBarrier(78, 52, 10, 2.0);
+    this._spawnBarrier(78, 72, 10, 2.0);
 
     var cones = [
       [26, 53], [26, 63], [46, 62], [58, 52], [68, 55], [68, 69], [86, 58], [86, 66]
@@ -334,7 +325,6 @@
       this._spawnCone(cones[c][0], cones[c][1]);
     }
 
-    // Bonus coins along the clean line
     this._spawnCoin(26, 58);
     this._spawnCoin(52, 58);
   };
@@ -351,12 +341,11 @@
     var prev = spawn || { x: -120, z: 120 };
     this.finishGateMesh.group.rotation.y = Math.atan2(-(finishGate.x - prev.x), -(finishGate.z - prev.z));
 
-    // Proving straightaway along z = 120, x = -95 .. +95 (road width z in [112..128])
     var barriers = [
       { x: -90, z: 115.5, w: 2.2, d: 6.5 },
       { x: -62, z: 124.5, w: 2.2, d: 6.5 },
       { x: -34, z: 115.5, w: 2.2, d: 6.5 },
-      { x: -6, z: 120.0, w: 3.0, d: 5.5 },  // center island chicane
+      { x: -6, z: 120.0, w: 3.0, d: 5.5 },
       { x: 24, z: 115.5, w: 2.2, d: 6.5 },
       { x: 52, z: 124.5, w: 2.2, d: 6.5 },
       { x: 80, z: 115.5, w: 2.2, d: 6.5 }
@@ -366,12 +355,10 @@
       this._spawnBarrier(b.x, b.z, b.w, b.d);
     }
 
-    // Slalom cones + corridor markers
     for (var cx = -76; cx <= 94; cx += 18) {
       this._spawnCone(cx, cx % 36 === 0 ? 117.5 : 122.5);
     }
 
-    // Reward coins tucked in the racing line
     this._spawnCoin(-76, 123);
     this._spawnCoin(-20, 123);
     this._spawnCoin(10, 116);
@@ -379,10 +366,9 @@
     this._spawnCoin(96, 120);
   };
 
-  MissionManager.prototype.registerCollision = function (tag) {
-    if (!this.active) return false;
+  MissionManager.prototype.registerCollision = function () {
+    if (!this.active) return 'hit';
     this.collisions += 1;
-
     if (this.currentMission && this.currentMission.maxCollisions) {
       if (this.collisions >= this.currentMission.maxCollisions) {
         this.active = false;
@@ -404,7 +390,6 @@
       }
     }
 
-    // Animate & check coins
     for (var i = 0; i < this.coins.length; i++) {
       var coin = this.coins[i];
       if (coin.collected) continue;
@@ -429,7 +414,6 @@
       }
     }
 
-    // Respawn coins in Free Drive
     for (var r = this.ambientRespawnQueue.length - 1; r >= 0; r--) {
       this.ambientRespawnQueue[r].timer -= dt;
       if (this.ambientRespawnQueue[r].timer <= 0) {
@@ -440,7 +424,6 @@
       }
     }
 
-    // Animate knocked cones
     for (var k = 0; k < this.dynamicObstacles.length; k++) {
       var obs = this.dynamicObstacles[k];
       if (obs.type === 'cone' && obs.knocked) {
@@ -460,14 +443,10 @@
       }
     }
 
-    // Mission-specific target & completion checks
-    var targetPos = null;
     var mId = this.currentMission.id;
-
     if (mId === 'checkpoint' || mId === 'time_trial') {
       var cp = this.checkpoints[this.checkpointIndex];
       if (cp) {
-        targetPos = cp;
         cp.visual.beam.rotation.y += dt * 1.4;
         var cdx = carPhysics.x - cp.x;
         var cdz = carPhysics.z - cp.z;
@@ -484,21 +463,17 @@
           } else {
             this._refreshCheckpointVisuals();
             if (onEvent) {
-              onEvent('checkpoint', {
-                index: this.checkpointIndex,
-                total: this.checkpoints.length
-              });
+              onEvent('checkpoint', { index: this.checkpointIndex, total: this.checkpoints.length });
             }
           }
         }
       }
     } else if (mId === 'parking') {
       var bay = this.currentMission.parkingBay;
-      targetPos = bay;
       var pdx = Math.abs(carPhysics.x - bay.x);
       var pdz = Math.abs(carPhysics.z - bay.z);
       var inside = pdx < 2.25 && pdz < 1.38;
-      var aligned = Math.abs(Math.sin(carPhysics.heading)) > 0.88; // East-West alignment
+      var aligned = Math.abs(Math.sin(carPhysics.heading)) > 0.88;
       var slow = Math.abs(carPhysics.forwardVel) < 1.65;
 
       if (inside && aligned && slow) {
@@ -517,10 +492,7 @@
       }
     } else if (mId === 'obstacle') {
       var fg = this.finishTarget;
-      targetPos = fg;
-      if (this.finishGateMesh) {
-        this.finishGateMesh.beam.rotation.y += dt * 1.4;
-      }
+      if (this.finishGateMesh) this.finishGateMesh.beam.rotation.y += dt * 1.4;
       var fdx = carPhysics.x - fg.x;
       var fdz = carPhysics.z - fg.z;
       if (fdx * fdx + fdz * fdz < fg.radius * fg.radius) {

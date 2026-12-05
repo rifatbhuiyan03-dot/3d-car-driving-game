@@ -1,15 +1,31 @@
 /**
- * Main Game Controller, Renderer, Cameras, Particles, Minimap, Garage & UI State Machine
+ * Main Game Controller — Performance-Optimized City Driving Simulator
+ * Features zero-allocation render loop, GPU disposal, visibility auto-pause,
+ * auto graphics quality, PBR reflections, smooth chase camera, and city minimap.
  */
 (function (global) {
   'use strict';
 
   var CFG = global.GameConfig;
 
+  global.disposeObject3D = function (root) {
+    if (!root) return;
+    root.traverse(function (obj) {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) {
+          for (var i = 0; i < obj.material.length; i++) obj.material[i].dispose();
+        } else {
+          obj.material.dispose();
+        }
+      }
+    });
+  };
+
   function Game() {
     this.save = CFG.StorageManager.load();
-    this.state = 'MENU'; // MENU | MISSIONS | GARAGE | SETTINGS | ABOUT | PLAYING | PAUSED | RESULT
-    this.cameraMode = 0; // 0: Chase, 1: First-Person Driver, 2: Far Overhead
+    this.state = 'MENU';
+    this.cameraMode = 0; // 0: Chase, 1: First-Person Driver, 2: Far
     this.cameraNames = ['Chase', 'Driver', 'Far'];
     this.currentMissionDef = CFG.getMissionById('checkpoint');
     this.garageCarIndex = 0;
@@ -21,6 +37,14 @@
     this.particles = [];
     this.headlightsEnabled = true;
     this.camHeading = 0;
+    this.camAccelOffset = 0;
+    this.isTabHidden = false;
+    this.needsStaticRender = true;
+
+    this._tmpDesiredPos = new THREE.Vector3();
+    this._tmpDesiredLook = new THREE.Vector3();
+    this._tmpWorldPos = new THREE.Vector3();
+    this._tmpWorldLook = new THREE.Vector3();
 
     this._initAudio();
     this._initScene();
@@ -36,38 +60,49 @@
     this._loop(this.lastTime);
   }
 
+  Game.prototype._getEffectiveQuality = function () {
+    var q = this.save.settings.quality;
+    return (!q || q === 'auto') ? CFG.detectAutoQuality() : q;
+  };
+
   Game.prototype._initAudio = function () {
     global.SoundEngine.setConfig(this.save.settings.soundEnabled, this.save.settings.volume);
   };
 
   Game.prototype._initScene = function () {
     var canvas = document.getElementById('game-canvas');
-    this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+    var effQ = this._getEffectiveQuality();
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: effQ !== 'low',
+      powerPreference: 'high-performance'
+    });
     this.renderer.outputEncoding = THREE.sRGBEncoding;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.shadowMap.enabled = effQ !== 'low';
+    this.renderer.shadowMap.type = effQ === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 650);
 
-    // Procedural Sky/Horizon Reflections for clearcoat paint, chrome & glass
     this._buildEnvironmentMap();
 
-    // Natural Ambient & Golden Sunlight
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d2b, 0.72);
+    // Realistic Daylight Sky & Ground Bounce + Sun Shadows
+    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x384336, 0.56);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff5e4, 1.45);
-    this.sunLight.position.set(70, 82, 48);
+    var shadowSize = effQ === 'high' ? 2048 : 1024;
+    this.sunLight = new THREE.DirectionalLight(0xfff5e4, 1.24);
+    this.sunLight.position.set(68, 86, 48);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
+    this.sunLight.shadow.mapSize.width = shadowSize;
+    this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 260;
-    var d = 68;
+    this.sunLight.shadow.camera.far = 250;
+    var d = 64;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -77,24 +112,36 @@
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Build 3D City World
+    // Restored Realistic City World
     this.world = new global.WorldBuilder(this.scene);
-    this.world.build();
+    this.world.build(effQ);
 
-    // Mission Manager
     this.missions = new global.MissionManager(this.scene);
 
-    // Particle pool group
+    // Shared particle pool
     this.particleGroup = new THREE.Group();
     this.scene.add(this.particleGroup);
+    this._particleGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+    this._smokeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 });
+    this._goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 });
 
-    // Camera smoothing vectors
-    this.camPosCurrent = new THREE.Vector3(0, 8, -5);
-    this.camLookCurrent = new THREE.Vector3(0, 1, -20);
+    this.camPosCurrent = new THREE.Vector3(0, 3.2, -12);
+    this.camLookCurrent = new THREE.Vector3(0, 1.1, -28);
 
     var self = this;
     window.addEventListener('resize', function () {
       self._onResize();
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      self.isTabHidden = document.hidden;
+      if (document.hidden) {
+        global.SoundEngine.stopVehicle();
+        self.input.clearAll();
+      } else {
+        self.lastTime = performance.now();
+        self.needsStaticRender = true;
+      }
     });
   };
 
@@ -104,19 +151,19 @@
     pmrem.compileEquirectangularShader();
     var envScene = new THREE.Scene();
 
-    var skyGeo = new THREE.SphereGeometry(50, 18, 12);
-    var skyMat = new THREE.MeshBasicMaterial({ color: 0x8ecae6, side: THREE.BackSide });
+    var skyGeo = new THREE.SphereGeometry(50, 14, 10);
+    var skyMat = new THREE.MeshBasicMaterial({ color: 0x8db8dc, side: THREE.BackSide });
     envScene.add(new THREE.Mesh(skyGeo, skyMat));
 
-    var groundGeo = new THREE.CircleGeometry(48, 18);
+    var groundGeo = new THREE.CircleGeometry(48, 14);
     groundGeo.rotateX(-Math.PI / 2);
-    var groundMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+    var groundMat = new THREE.MeshBasicMaterial({ color: 0x2b313b });
     var ground = new THREE.Mesh(groundGeo, groundMat);
     ground.position.y = -4;
     envScene.add(ground);
 
     var sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(4.5, 12, 12),
+      new THREE.SphereGeometry(4, 10, 10),
       new THREE.MeshBasicMaterial({ color: 0xfff8dc })
     );
     sunDisc.position.set(26, 30, 18);
@@ -138,6 +185,7 @@
 
     if (this.carVisual && this.carVisual.root) {
       this.scene.remove(this.carVisual.root);
+      global.disposeObject3D(this.carVisual.root);
     }
     this.carDef = carDef;
     this.carVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex);
@@ -158,31 +206,30 @@
     this.garageRenderer = new THREE.WebGLRenderer({ canvas: gCanvas, antialias: true, alpha: true });
     this.garageRenderer.outputEncoding = THREE.sRGBEncoding;
     this.garageRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.garageRenderer.toneMappingExposure = 1.08;
+    this.garageRenderer.toneMappingExposure = 1.02;
     this.garageScene = new THREE.Scene();
     if (this.scene.environment) {
       this.garageScene.environment = this.scene.environment;
     }
     this.garageCamera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100);
-    this.garageCamera.position.set(4.6, 2.15, 5.2);
+    this.garageCamera.position.set(4.6, 2.05, 5.1);
     this.garageCamera.lookAt(0, 0.62, 0);
 
-    var gHemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.9);
-    var gDir = new THREE.DirectionalLight(0xffffff, 1.25);
+    var gHemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.8);
+    var gDir = new THREE.DirectionalLight(0xffffff, 1.15);
     gDir.position.set(5, 8, 6);
-    var gRim = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    var gRim = new THREE.DirectionalLight(0x38bdf8, 0.55);
     gRim.position.set(-5, 3, -5);
     this.garageScene.add(gHemi, gDir, gRim);
 
-    // Showroom turntable platform
     var disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 3.4, 0.24, 36),
+      new THREE.CylinderGeometry(3.2, 3.4, 0.24, 32),
       new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.25 })
     );
     disc.position.y = -0.12;
     var ring = new THREE.Mesh(
-      new THREE.RingGeometry(3.02, 3.16, 40),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      new THREE.RingGeometry(3.02, 3.16, 36),
+      new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.01;
@@ -232,7 +279,6 @@
       }
     }
 
-    // Main Menu buttons
     click('btn-play', function () {
       self.startMission(self._getNextPlayableMission().id);
     });
@@ -254,13 +300,11 @@
       self.showScreen('ABOUT');
     });
 
-    // Submenu backs
     click('btn-missions-back', function () { self.showScreen('MENU'); });
     click('btn-garage-back', function () { self.showScreen('MENU'); });
     click('btn-settings-back', function () { self.showScreen('MENU'); });
     click('btn-about-back', function () { self.showScreen('MENU'); });
 
-    // HUD buttons
     click('btn-hud-lights', function () {
       if (self.state === 'PLAYING') self.toggleHeadlights();
     });
@@ -274,17 +318,14 @@
       if (self.state === 'PLAYING') self.resetCarPosition();
     });
 
-    // Pause buttons
     click('btn-resume', function () { self.resumeGame(); });
     click('btn-restart', function () { self.startMission(self.currentMissionDef.id); });
     click('btn-pause-menu', function () { self.exitToMenu(); });
 
-    // Result buttons
     click('btn-retry', function () { self.startMission(self.currentMissionDef.id); });
     click('btn-next-mission', function () { self.startNextMission(); });
     click('btn-result-menu', function () { self.exitToMenu(); });
 
-    // Garage actions
     click('btn-garage-prev', function () {
       self.garageCarIndex = (self.garageCarIndex - 1 + CFG.CARS.length) % CFG.CARS.length;
       self._refreshGarageView();
@@ -297,7 +338,6 @@
       self._handleGaragePrimaryAction();
     });
 
-    // Settings controls
     var qualitySel = document.getElementById('setting-quality');
     qualitySel.addEventListener('change', function () {
       self.save.settings.quality = qualitySel.value;
@@ -356,7 +396,6 @@
   };
 
   Game.prototype._getNextPlayableMission = function () {
-    // Prefer first uncompleted timed mission, else checkpoint
     for (var i = 1; i < CFG.MISSIONS.length; i++) {
       var m = CFG.MISSIONS[i];
       if (!this.save.bestScores[m.id] || !this.save.bestScores[m.id].completed) {
@@ -370,20 +409,21 @@
     var s = this.save.settings;
     global.SoundEngine.setConfig(s.soundEnabled, s.volume);
 
+    var effQ = this._getEffectiveQuality();
     var dpr = window.devicePixelRatio || 1;
-    if (s.quality === 'low') {
-      this.renderer.setPixelRatio(Math.min(1, dpr));
+    if (effQ === 'low') {
+      this.renderer.setPixelRatio(Math.min(1.0, dpr));
       this.renderer.shadowMap.enabled = false;
-    } else if (s.quality === 'medium') {
-      this.renderer.setPixelRatio(Math.min(1.35, dpr));
+    } else if (effQ === 'medium') {
+      this.renderer.setPixelRatio(Math.min(1.25, dpr));
       this.renderer.shadowMap.enabled = true;
     } else {
-      this.renderer.setPixelRatio(Math.min(2, dpr));
+      this.renderer.setPixelRatio(Math.min(1.75, dpr));
       this.renderer.shadowMap.enabled = true;
     }
     this.renderer.shadowMap.needsUpdate = true;
+    this.needsStaticRender = true;
 
-    // Touch controls visibility
     var touchEl = document.getElementById('touch-controls');
     var hudEl = document.getElementById('hud');
     var showTouch = false;
@@ -400,7 +440,7 @@
 
   Game.prototype._syncSettingsUI = function () {
     var s = this.save.settings;
-    document.getElementById('setting-quality').value = s.quality;
+    document.getElementById('setting-quality').value = s.quality || 'auto';
     document.getElementById('setting-sound').checked = !!s.soundEnabled;
     document.getElementById('setting-volume').value = String(s.volume);
     document.getElementById('setting-controls').value = s.controlMode;
@@ -419,6 +459,8 @@
 
   Game.prototype.showScreen = function (name) {
     this.state = name;
+    this.needsStaticRender = true;
+
     var screens = {
       MENU: 'screen-menu',
       MISSIONS: 'screen-missions',
@@ -474,7 +516,7 @@
   Game.prototype.startNextMission = function () {
     var idx = CFG.MISSIONS.findIndex(function (m) { return m.id === this.currentMissionDef.id; }, this);
     var nextIdx = (idx + 1) % CFG.MISSIONS.length;
-    if (nextIdx === 0) nextIdx = 1; // cycle timed missions cleanly, Free Drive is always on menu
+    if (nextIdx === 0) nextIdx = 1;
     this.startMission(CFG.MISSIONS[nextIdx].id);
   };
 
@@ -485,6 +527,7 @@
 
   Game.prototype.resumeGame = function () {
     if (this.state !== 'PAUSED') return;
+    this.lastTime = performance.now();
     this.showScreen('PLAYING');
   };
 
@@ -498,7 +541,6 @@
   Game.prototype.resetCarPosition = function () {
     if (!this.currentMissionDef) return;
     var s = this.currentMissionDef.spawn;
-    // If checkpoint/time_trial has passed checkpoints, reset to last passed checkpoint or spawn
     if ((this.currentMissionDef.id === 'checkpoint' || this.currentMissionDef.id === 'time_trial') &&
       this.missions.checkpointIndex > 0) {
       var prevCp = this.missions.checkpoints[this.missions.checkpointIndex - 1];
@@ -578,7 +620,7 @@
     });
   };
 
-  /* ---------------- GARAGE SYSTEM ---------------- */
+  /* ---------------- GARAGE ---------------- */
   Game.prototype._openGarage = function () {
     var idx = CFG.CARS.findIndex(function (c) { return c.id === this.save.selectedCar; }, this);
     this.garageCarIndex = idx >= 0 ? idx : 0;
@@ -593,7 +635,7 @@
     var w = Math.max(260, parent.clientWidth);
     var h = Math.max(200, parent.clientHeight);
     this.garageRenderer.setSize(w, h, false);
-    this.garageRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.garageRenderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
     this.garageCamera.aspect = w / h;
     this.garageCamera.updateProjectionMatrix();
   };
@@ -605,9 +647,9 @@
     var colorId = this.save.carColors[carDef.id] || carDef.defaultColor;
     var colorDef = CFG.getColorById(colorId);
 
-    // Rebuild 3D turntable car
     if (this.garageCarRoot) {
       this.garageScene.remove(this.garageCarRoot);
+      global.disposeObject3D(this.garageCarRoot);
     }
     this.garageCarVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex);
     this.garageCarRoot = this.garageCarVisual.root;
@@ -622,7 +664,6 @@
     document.getElementById('stat-accel').style.width = carDef.stats.accel + '%';
     document.getElementById('stat-handling').style.width = carDef.stats.handling + '%';
 
-    // Swatches
     var swatchWrap = document.getElementById('garage-swatches');
     swatchWrap.innerHTML = '';
     var self = this;
@@ -645,7 +686,6 @@
       swatchWrap.appendChild(sw);
     });
 
-    // Action button
     var actionBtn = document.getElementById('btn-garage-action');
     actionBtn.className = 'btn btn-lg';
     if (isSelected) {
@@ -698,27 +738,19 @@
   };
 
   /* ---------------- PARTICLES ---------------- */
-  Game.prototype._spawnParticle = function (x, y, z, vx, vy, vz, colorHex, size, life) {
-    if (this.particles.length > 60) return;
-    var mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(size, size, size),
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.75 })
-    );
+  Game.prototype._spawnParticle = function (x, y, z, vx, vy, vz, isGold, life) {
+    if (this.particles.length > 36) return;
+    var mesh = new THREE.Mesh(this._particleGeo, isGold ? this._goldMat : this._smokeMat);
     mesh.position.set(x, y, z);
     this.particleGroup.add(mesh);
-    this.particles.push({
-      mesh: mesh,
-      vx: vx, vy: vy, vz: vz,
-      life: life,
-      maxLife: life
-    });
+    this.particles.push({ mesh: mesh, vx: vx, vy: vy, vz: vz, life: life, maxLife: life });
   };
 
   Game.prototype._clearParticles = function () {
     for (var i = 0; i < this.particles.length; i++) {
       this.particleGroup.remove(this.particles[i].mesh);
     }
-    this.particles = [];
+    this.particles.length = 0;
   };
 
   Game.prototype._updateParticles = function (dt) {
@@ -733,13 +765,12 @@
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
-      p.mesh.material.opacity = (p.life / p.maxLife) * 0.75;
-      var s = 1 + (1 - p.life / p.maxLife) * 0.8;
+      var s = 0.6 + (1 - p.life / p.maxLife) * 1.1;
       p.mesh.scale.set(s, s, s);
     }
   };
 
-  /* ---------------- CAMERA & LOOP ---------------- */
+  /* ---------------- CAMERA & SHADOWS ---------------- */
   Game.prototype._syncCarMesh = function () {
     this.carVisual.root.position.set(this.physics.x, 0, this.physics.z);
     this.carVisual.root.rotation.y = this.physics.heading;
@@ -749,61 +780,59 @@
     this.camHeading = this.physics.heading;
     var fx = -Math.sin(this.camHeading);
     var fz = -Math.cos(this.camHeading);
-    this.camPosCurrent.set(this.physics.x - fx * 7.0, 2.65, this.physics.z - fz * 7.0);
+    this.camPosCurrent.set(this.physics.x - fx * 7.6, 3.05, this.physics.z - fz * 7.6);
     this.camLookCurrent.set(this.physics.x + fx * 7.0, 1.05, this.physics.z + fz * 7.0);
     this.camera.position.copy(this.camPosCurrent);
     this.camera.lookAt(this.camLookCurrent);
   };
 
-  Game.prototype._updateGameCamera = function (dt) {
+  Game.prototype._updateGameCamera = function (dt, inputState) {
     var p = this.physics;
     var fx = -Math.sin(p.heading);
     var fz = -Math.cos(p.heading);
 
     if (this.cameraMode === 1) {
-      // First-person driver/hood view
-      var worldPos = new THREE.Vector3();
-      var worldLook = new THREE.Vector3();
-      this.carVisual.hoodCamPos.getWorldPosition(worldPos);
-      this.carVisual.hoodCamLook.getWorldPosition(worldLook);
-      this.camera.position.copy(worldPos);
-      this.camera.lookAt(worldLook);
+      this.carVisual.hoodCamPos.getWorldPosition(this._tmpWorldPos);
+      this.carVisual.hoodCamLook.getWorldPosition(this._tmpWorldLook);
+      this.camera.position.copy(this._tmpWorldPos);
+      this.camera.lookAt(this._tmpWorldLook);
       return;
     }
 
-    // Smooth angular follow so corners reveal the sculpted car silhouette naturally
     var diff = Math.atan2(Math.sin(p.heading - this.camHeading), Math.cos(p.heading - this.camHeading));
-    var turnRate = this.cameraMode === 2 ? 4.8 : 6.8;
+    var turnRate = this.cameraMode === 2 ? 4.8 : 7.0;
     this.camHeading += diff * (1 - Math.exp(-turnRate * dt));
     var cfx = -Math.sin(this.camHeading);
     var cfz = -Math.cos(this.camHeading);
 
-    var distBack = this.cameraMode === 2 ? 11.4 : 6.9;
-    var heightUp = this.cameraMode === 2 ? 5.2 : 2.52;
+    var targetPull = inputState.forward ? 0.55 : (inputState.backward ? -0.35 : 0);
+    this.camAccelOffset += (targetPull - this.camAccelOffset) * Math.min(1, 5.5 * dt);
+
+    var distBack = (this.cameraMode === 2 ? 11.8 : 7.5) + this.camAccelOffset;
+    var heightUp = this.cameraMode === 2 ? 5.6 : 3.0;
     var lookAhead = this.cameraMode === 2 ? 5.5 : 7.2;
     var lookY = this.cameraMode === 2 ? 1.15 : 1.05;
 
-    // Subtle dynamic FOV kick with speed
     var speedNorm = Math.min(1, Math.abs(p.forwardVel) / this.carDef.physics.maxSpeed);
     var targetFov = (this.cameraMode === 2 ? 56 : 58) + speedNorm * 10;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 6 * dt);
     this.camera.updateProjectionMatrix();
 
-    var desiredPos = new THREE.Vector3(p.x - cfx * distBack, heightUp, p.z - cfz * distBack);
-    var desiredLook = new THREE.Vector3(p.x + fx * lookAhead, lookY, p.z + fz * lookAhead);
+    this._tmpDesiredPos.set(p.x - cfx * distBack, heightUp, p.z - cfz * distBack);
+    this._tmpDesiredLook.set(p.x + fx * lookAhead, lookY, p.z + fz * lookAhead);
 
     var smoothPos = 1 - Math.exp(-10.5 * dt);
     var smoothLook = 1 - Math.exp(-14.0 * dt);
-    this.camPosCurrent.lerp(desiredPos, smoothPos);
-    this.camLookCurrent.lerp(desiredLook, smoothLook);
+    this.camPosCurrent.lerp(this._tmpDesiredPos, smoothPos);
+    this.camLookCurrent.lerp(this._tmpDesiredLook, smoothLook);
 
     this.camera.position.copy(this.camPosCurrent);
     this.camera.lookAt(this.camLookCurrent);
   };
 
   Game.prototype._updateShadows = function () {
-    // Keep directional shadow frustum centered near the car for crisp car & city shadows
-    this.sunLight.position.set(this.physics.x + 70, 82, this.physics.z + 48);
+    if (!this.renderer.shadowMap.enabled) return;
+    this.sunLight.position.set(this.physics.x + 68, 86, this.physics.z + 48);
     this.sunLight.target.position.set(this.physics.x, 0, this.physics.z);
     this.sunLight.target.updateMatrixWorld();
   };
@@ -822,8 +851,7 @@
     var pct = Math.min(1, speedKmh / maxKmh);
     var arc = document.getElementById('hud-speed-arc');
     if (arc) {
-      var totalLen = 220;
-      arc.style.strokeDashoffset = String(totalLen * (1 - pct));
+      arc.style.strokeDashoffset = String(220 * (1 - pct));
     }
 
     var gearEl = document.getElementById('hud-gear');
@@ -865,7 +893,7 @@
     var ctx = canvas.getContext('2d');
     var w = canvas.width;
     var h = canvas.height;
-    var worldSpan = 460; // -230..230
+    var worldSpan = 460;
     var scale = w / worldSpan;
 
     function toMapX(wx) { return w * 0.5 + wx * scale; }
@@ -875,7 +903,6 @@
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, w, h);
 
-    // Roads
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = Math.max(3, 16 * scale);
     var lines = this.world.roadLines;
@@ -892,11 +919,9 @@
       ctx.stroke();
     }
 
-    // Parking Plaza highlight
     ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
     ctx.fillRect(toMapX(16), toMapY(16), 88 * scale, 88 * scale);
 
-    // Buildings
     ctx.fillStyle = '#475569';
     var blds = this.world.buildingsForMap;
     for (var b = 0; b < blds.length; b++) {
@@ -904,7 +929,6 @@
       ctx.fillRect(toMapX(bd.x - bd.w * 0.5), toMapY(bd.z - bd.d * 0.5), bd.w * scale, bd.d * scale);
     }
 
-    // Active coins
     ctx.fillStyle = '#facc15';
     for (var c = 0; c < this.missions.coins.length; c++) {
       var coin = this.missions.coins[c];
@@ -915,7 +939,6 @@
       }
     }
 
-    // Active mission target
     if (target) {
       ctx.fillStyle = '#22c55e';
       ctx.beginPath();
@@ -926,7 +949,6 @@
       ctx.stroke();
     }
 
-    // Player arrow
     ctx.save();
     ctx.translate(toMapX(this.physics.x), toMapY(this.physics.z));
     ctx.rotate(-this.physics.heading);
@@ -943,8 +965,6 @@
 
   Game.prototype._finishMission = function (outcome) {
     var res = this.missions.computeFinalResult(outcome.status);
-
-    // Save coins & best score
     this.save.coins += res.coinsCollected;
     var mId = this.currentMissionDef.id;
     var prev = this.save.bestScores[mId] || { bestScore: 0, stars: 0, completed: false };
@@ -960,7 +980,6 @@
     }
     CFG.StorageManager.save(this.save);
 
-    // Populate Result Screen
     var titleEl = document.getElementById('result-title');
     titleEl.textContent = res.won ? 'Mission Completed!' : 'Mission Failed';
     titleEl.className = res.won ? 'result-win' : 'result-fail';
@@ -987,10 +1006,11 @@
     var self = this;
     requestAnimationFrame(function (t) { self._loop(t); });
 
+    if (this.isTabHidden) return;
+
     var dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
 
-    // Toast fade
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) {
@@ -1026,7 +1046,6 @@
         this.physics.roll
       );
 
-      // Tire drift smoke particles
       if (this.physics.skidIntensity > 0.35 && Math.abs(this.physics.forwardVel) > 5) {
         var fx = -Math.sin(this.physics.heading);
         var fz = -Math.cos(this.physics.heading);
@@ -1037,9 +1056,8 @@
           (Math.random() - 0.5) * 1.2,
           0.8 + Math.random() * 0.8,
           (Math.random() - 0.5) * 1.2,
-          0xe2e8f0,
-          0.32,
-          0.45
+          false,
+          0.42
         );
       }
 
@@ -1055,11 +1073,11 @@
           if (evt === 'coin') {
             global.SoundEngine.playCoin();
             self.showToast('+1 Coin!', 'gold');
-            for (var p = 0; p < 6; p++) {
+            for (var p = 0; p < 5; p++) {
               self._spawnParticle(
                 payload.x, 1.1, payload.z,
                 (Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4,
-                0xfacc15, 0.2, 0.45
+                true, 0.42
               );
             }
           } else if (evt === 'checkpoint') {
@@ -1067,13 +1085,11 @@
             self.showToast('Checkpoint ' + payload.index + ' / ' + payload.total + '!', 'accent');
           }
         });
-        if (outcome) {
-          this._finishMission(outcome);
-        }
+        if (outcome) this._finishMission(outcome);
       }
 
       this._updateParticles(dt);
-      this._updateGameCamera(dt);
+      this._updateGameCamera(dt, inputState);
       this._updateShadows();
       this._updateHUD(stepRes.speedKmh);
       this.renderer.render(this.scene, this.camera);
@@ -1084,15 +1100,16 @@
       }
       this.garageRenderer.render(this.garageScene, this.garageCamera);
     } else if (this.state === 'PAUSED' || this.state === 'RESULT') {
-      // Keep current scene frame visible behind pause/result overlay
-      this.renderer.render(this.scene, this.camera);
+      if (this.needsStaticRender) {
+        this.renderer.render(this.scene, this.camera);
+        this.needsStaticRender = false;
+      }
     } else {
-      // Cinematic Main Menu / Submenu live 3D city backdrop orbiting the player's car
       this.menuOrbitAngle += dt * 0.22;
-      var cx = this.physics.x + Math.sin(this.menuOrbitAngle) * 10.5;
-      var cz = this.physics.z + Math.cos(this.menuOrbitAngle) * 10.5;
-      this.camera.position.set(cx, 4.2, cz);
-      this.camera.lookAt(this.physics.x, 1.1, this.physics.z);
+      var cx = this.physics.x + Math.sin(this.menuOrbitAngle) * 9.5;
+      var cz = this.physics.z + Math.cos(this.menuOrbitAngle) * 9.5;
+      this.camera.position.set(cx, 3.6, cz);
+      this.camera.lookAt(this.physics.x, 1.0, this.physics.z);
       this._updateShadows();
       this.renderer.render(this.scene, this.camera);
     }
