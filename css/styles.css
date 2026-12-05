@@ -666,6 +666,7 @@ kbd {
 }
 
 .hud-btn:active { transform: scale(0.95); }
+.hud-btn-lit { border-color: rgba(250, 204, 21, 0.75); box-shadow: 0 0 12px rgba(250, 204, 21, 0.35); }
 
 .hud-toast {
   position: absolute;

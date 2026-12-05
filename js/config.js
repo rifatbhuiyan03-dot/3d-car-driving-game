@@ -21,8 +21,8 @@
     {
       id: 'apex_gt',
       name: 'Apex GT',
-      category: 'Sport Coupe',
-      description: 'Balanced rear-wheel drive sport coupe with crisp cornering and smooth acceleration.',
+      category: 'Sports Sedan',
+      description: 'Sleek 4-door modern sports sedan with balanced power, crisp handling, and responsive cornering.',
       price: 0,
       defaultColor: 'crimson',
       stats: { speed: 82, accel: 80, handling: 84 },

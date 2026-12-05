@@ -21,7 +21,7 @@ A playable, responsive 3D Car Driving Simulator built with **HTML5, CSS3, JavaSc
   - City road grid, intersections with crosswalks, downtown towers, suburban houses, Central Park fountain, Parking Plaza, street lights, traffic signs, and dynamic sun shadows.
   - Web Audio API synthesizer for dynamic engine RPM hum, tire skid noise, coin/checkpoint chimes, and collision effects.
 - **Responsive PC & Mobile Controls**
-  - **PC**: `W/↑` Forward, `S/↓` Brake/Reverse, `A/←` Left, `D/→` Right, `Space` Handbrake, `C` Camera, `R` Reset, `ESC` Pause.
+  - **PC**: `W/↑` Forward, `S/↓` Brake/Reverse, `A/←` Left, `D/→` Right, `Space` Handbrake, `C` Camera, `L` Headlights, `R` Reset, `ESC` Pause.
   - **Mobile**: Multi-touch hold buttons for steering (`◀`/`▶`), pedals (`▲`/`▼`), and `BRAKE`, plus touch-friendly HUD controls.
 
 ## Project Structure

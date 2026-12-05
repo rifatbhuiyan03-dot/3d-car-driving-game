@@ -1,7 +1,7 @@
 /**
  * Mission & Objective Manager
  * Handles all 6 driving modes, 3D markers (checkpoints, coins, parking bay, obstacles,
- * finish gates), dynamic cone physics, directional guide arrow, and win/fail logic.
+ * finish gates), dynamic cone physics, and win/fail logic.
  */
 (function (global) {
   'use strict';
@@ -10,10 +10,6 @@
     this.scene = scene;
     this.missionGroup = new THREE.Group();
     this.scene.add(this.missionGroup);
-
-    this.guideArrow = this._createGuideArrow();
-    this.scene.add(this.guideArrow);
-    this.guideArrow.visible = false;
 
     this.currentMission = null;
     this.active = false;
@@ -35,24 +31,6 @@
     this.ambientRespawnQueue = [];
   }
 
-  MissionManager.prototype._createGuideArrow = function () {
-    var group = new THREE.Group();
-    var mat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.9,
-      roughness: 0.25
-    });
-    var shaft = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.9), mat);
-    shaft.position.z = 0.25;
-    var head = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.7, 4), mat);
-    head.rotation.x = -Math.PI / 2;
-    head.rotation.y = Math.PI / 4;
-    head.position.z = -0.5;
-    group.add(shaft, head);
-    return group;
-  };
-
   MissionManager.prototype.clear = function () {
     while (this.missionGroup.children.length > 0) {
       this.missionGroup.remove(this.missionGroup.children[0]);
@@ -67,7 +45,6 @@
     this.finishGateMesh = null;
     this.finishTarget = null;
     this.ambientRespawnQueue = [];
-    this.guideArrow.visible = false;
   };
 
   MissionManager.prototype.start = function (missionDef) {
@@ -551,27 +528,6 @@
         this.score += 350;
         return { status: 'completed', reason: 'Obstacle course conquered!' };
       }
-    } else if (mId === 'coins') {
-      // Point guide arrow to nearest uncollected coin
-      var bestDist = Infinity;
-      for (var c = 0; c < this.coins.length; c++) {
-        if (this.coins[c].collected) continue;
-        var d2 = Math.pow(carPhysics.x - this.coins[c].x, 2) + Math.pow(carPhysics.z - this.coins[c].z, 2);
-        if (d2 < bestDist) {
-          bestDist = d2;
-          targetPos = this.coins[c];
-        }
-      }
-    }
-
-    // Update floating 3D guide arrow above car
-    if (targetPos) {
-      this.guideArrow.visible = true;
-      this.guideArrow.position.set(carPhysics.x, 2.85 + Math.sin(this.elapsed * 4) * 0.1, carPhysics.z);
-      var angleToTarget = Math.atan2(-(targetPos.x - carPhysics.x), -(targetPos.z - carPhysics.z));
-      this.guideArrow.rotation.y = angleToTarget;
-    } else {
-      this.guideArrow.visible = false;
     }
 
     return null;

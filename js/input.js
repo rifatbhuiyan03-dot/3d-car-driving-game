@@ -33,6 +33,8 @@
       if (!e.repeat) {
         if (code === 'KeyC' && self.callbacks.onCameraToggle) {
           self.callbacks.onCameraToggle();
+        } else if (code === 'KeyL' && self.callbacks.onHeadlightToggle) {
+          self.callbacks.onHeadlightToggle();
         } else if (code === 'KeyR' && self.callbacks.onResetCar) {
           self.callbacks.onResetCar();
         } else if (code === 'Escape' && self.callbacks.onPauseToggle) {
