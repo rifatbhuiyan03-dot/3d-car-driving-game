@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Apex Drive 3D — Car Driving Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M14 40l6-14c1.5-3.5 4.5-6 8.5-6h11c4 0 7 2.5 8.5 6l6 14v8h-6v-4H20v4h-6v-8z' fill='%2338bdf8'/%3E%3Ccircle cx='21' cy='40' r='5' fill='%23f8fafc'/%3E%3Ccircle cx='43' cy='40' r='5' fill='%23f8fafc'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Fullscreen 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- MAIN MENU -->
+  <section id="screen-menu" class="overlay-screen">
+    <div class="menu-shell glass-panel">
+      <div class="menu-header">
+        <div>
+          <span class="pill-tag">3D DRIVING SIMULATOR</span>
+          <h1 class="game-title">APEX DRIVE <span>3D</span></h1>
+          <p class="game-subtitle">Realistic city driving, precision challenges &amp; free roam</p>
+        </div>
+        <div class="menu-badges">
+          <div class="stat-pill">
+            <span class="coin-dot">🪙</span>
+            <span class="bank-coins-val">80</span>
+          </div>
+          <div class="stat-pill">
+            <span>🚗</span>
+            <span id="menu-current-car">Apex GT</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-actions">
+        <button id="btn-play" class="btn btn-primary btn-xl">
+          <span>▶ Play Game</span>
+          <small>Continue Driving Missions</small>
+        </button>
+        <div class="menu-grid-2">
+          <button id="btn-missions" class="btn btn-secondary">🎯 Select Mission</button>
+          <button id="btn-freedrive" class="btn btn-secondary">🛣️ Free Drive</button>
+          <button id="btn-garage" class="btn btn-secondary">🏎️ Garage</button>
+          <button id="btn-settings" class="btn btn-secondary">⚙️ Settings</button>
+        </div>
+        <button id="btn-about" class="btn btn-ghost">ℹ️ Controls &amp; About</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MISSION SELECT -->
+  <section id="screen-missions" class="overlay-screen hidden">
+    <div class="modal-shell glass-panel wide-panel">
+      <div class="modal-header">
+        <div>
+          <h2>Select Mission</h2>
+          <p class="muted">Choose a driving challenge or explore freely</p>
+        </div>
+        <div class="header-right">
+          <div class="stat-pill"><span class="coin-dot">🪙</span> <span class="bank-coins-val">80</span></div>
+          <button id="btn-missions-back" class="btn btn-ghost btn-sm">← Back</button>
+        </div>
+      </div>
+      <div id="mission-grid" class="mission-grid"></div>
+    </div>
+  </section>
+
+  <!-- GARAGE -->
+  <section id="screen-garage" class="overlay-screen hidden">
+    <div class="modal-shell glass-panel wide-panel">
+      <div class="modal-header">
+        <div>
+          <h2>Vehicle Garage</h2>
+          <p class="muted">Customize paint, compare performance &amp; unlock new rides</p>
+        </div>
+        <div class="header-right">
+          <div class="stat-pill"><span class="coin-dot">🪙</span> <span class="bank-coins-val">80</span></div>
+          <button id="btn-garage-back" class="btn btn-ghost btn-sm">← Back</button>
+        </div>
+      </div>
+
+      <div class="garage-layout">
+        <div class="garage-stage">
+          <canvas id="garage-canvas"></canvas>
+          <div class="garage-nav">
+            <button id="btn-garage-prev" class="btn btn-icon" aria-label="Previous Car">◀</button>
+            <button id="btn-garage-next" class="btn btn-icon" aria-label="Next Car">▶</button>
+          </div>
+        </div>
+
+        <div class="garage-info">
+          <span id="garage-car-cat" class="pill-tag">Sport Coupe</span>
+          <h3 id="garage-car-name">Apex GT</h3>
+          <p id="garage-car-desc" class="muted"></p>
+
+          <div class="stats-block">
+            <div class="stat-row">
+              <span>Top Speed</span>
+              <div class="bar-track"><div id="stat-speed" class="bar-fill"></div></div>
+            </div>
+            <div class="stat-row">
+              <span>Acceleration</span>
+              <div class="bar-track"><div id="stat-accel" class="bar-fill"></div></div>
+            </div>
+            <div class="stat-row">
+              <span>Handling</span>
+              <div class="bar-track"><div id="stat-handling" class="bar-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="paint-block">
+            <label>Paint Finish</label>
+            <div id="garage-swatches" class="swatch-grid"></div>
+          </div>
+
+          <button id="btn-garage-action" class="btn btn-primary btn-lg">Select Car</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="screen-settings" class="overlay-screen hidden">
+    <div class="modal-shell glass-panel">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button id="btn-settings-back" class="btn btn-ghost btn-sm">← Back</button>
+      </div>
+
+      <div class="settings-list">
+        <div class="setting-item">
+          <div>
+            <strong>Graphics Quality</strong>
+            <small class="muted">Adjust resolution scaling and dynamic shadows</small>
+          </div>
+          <select id="setting-quality" class="form-select">
+            <option value="high">High (Crisp Shadows)</option>
+            <option value="medium">Medium (Balanced)</option>
+            <option value="low">Low (Max FPS)</option>
+          </select>
+        </div>
+
+        <div class="setting-item">
+          <div>
+            <strong>Sound Effects</strong>
+            <small class="muted">Engine audio, tire skid &amp; mission chimes</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="setting-sound" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item">
+          <div>
+            <strong>Audio Volume</strong>
+            <small class="muted">Master output level</small>
+          </div>
+          <input type="range" id="setting-volume" min="0" max="1" step="0.05" value="0.65" />
+        </div>
+
+        <div class="setting-item">
+          <div>
+            <strong>On-Screen Touch Controls</strong>
+            <small class="muted">Show mobile pedals &amp; steering buttons</small>
+          </div>
+          <select id="setting-controls" class="form-select">
+            <option value="auto">Auto Detect</option>
+            <option value="touch">Always Show Touch</option>
+            <option value="keyboard">Keyboard Only</option>
+          </select>
+        </div>
+
+        <div class="setting-item">
+          <div>
+            <strong>City Minimap</strong>
+            <small class="muted">Display live radar map during driving</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="setting-minimap" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item danger-row">
+          <div>
+            <strong>Reset Saved Progress</strong>
+            <small class="muted">Clear coins, unlocked cars &amp; high scores</small>
+          </div>
+          <button id="btn-reset-save" class="btn btn-danger btn-sm">Reset Progress</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABOUT & CONTROLS -->
+  <section id="screen-about" class="overlay-screen hidden">
+    <div class="modal-shell glass-panel">
+      <div class="modal-header">
+        <h2>Controls &amp; About</h2>
+        <button id="btn-about-back" class="btn btn-ghost btn-sm">← Back</button>
+      </div>
+      <div class="about-grid">
+        <div class="about-card">
+          <h4>PC Keyboard Controls</h4>
+          <ul class="key-list">
+            <li><kbd>W</kbd> / <kbd>↑</kbd> <span>Accelerate Forward</span></li>
+            <li><kbd>S</kbd> / <kbd>↓</kbd> <span>Brake / Reverse</span></li>
+            <li><kbd>A</kbd> / <kbd>←</kbd> <span>Steer Left</span></li>
+            <li><kbd>D</kbd> / <kbd>→</kbd> <span>Steer Right</span></li>
+            <li><kbd>Space</kbd> <span>Handbrake / Drift</span></li>
+            <li><kbd>C</kbd> <span>Switch Camera View</span></li>
+            <li><kbd>R</kbd> <span>Reset Car Position</span></li>
+            <li><kbd>ESC</kbd> <span>Pause Game</span></li>
+          </ul>
+        </div>
+        <div class="about-card">
+          <h4>Mobile &amp; Game Modes</h4>
+          <p class="muted">
+            Touch and hold the on-screen <strong>Left / Right</strong> steering pads and
+            <strong>Gas / Reverse / Brake</strong> pedals simultaneously for smooth multi-touch driving.
+          </p>
+          <p class="muted" style="margin-top: 0.75rem;">
+            Complete <strong>Checkpoint</strong>, <strong>Parking</strong>, <strong>Coin Collection</strong>,
+            <strong>Obstacle</strong>, and <strong>Time Trial</strong> challenges to earn coins and unlock
+            faster vehicles in the <strong>Garage</strong>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-card hud-mission-box">
+        <div id="hud-mission-title" class="hud-label">Free Drive</div>
+        <div id="hud-objective" class="hud-value-sm">Explore the city freely</div>
+      </div>
+
+      <div class="hud-card hud-center-box">
+        <div id="hud-timer" class="hud-timer">00:00</div>
+        <div id="hud-distance" class="hud-sub">Driven: 0.00 km</div>
+      </div>
+
+      <div class="hud-top-actions">
+        <div class="hud-card hud-coin-box">
+          <span>🪙</span>
+          <span id="hud-coins">80</span>
+        </div>
+        <button id="btn-hud-camera" class="hud-btn" title="Switch Camera (C)">
+          📷 <span id="hud-cam-label">Chase</span>
+        </button>
+        <button id="btn-hud-reset" class="hud-btn" title="Reset Car (R)">↺</button>
+        <button id="btn-hud-pause" class="hud-btn hud-btn-pause" title="Pause (ESC)">❚❚</button>
+      </div>
+    </div>
+
+    <div id="hud-toast" class="hud-toast">Checkpoint!</div>
+
+    <!-- Bottom HUD: Minimap & Speedometer -->
+    <div class="hud-bottom">
+      <div id="minimap-wrap" class="minimap-wrap">
+        <canvas id="minimap-canvas" width="140" height="140"></canvas>
+      </div>
+
+      <div class="speedo-wrap">
+        <svg class="speedo-svg" viewBox="0 0 120 80">
+          <path class="speedo-bg" d="M 16 70 A 48 48 0 1 1 104 70" />
+          <path id="hud-speed-arc" class="speedo-arc" d="M 16 70 A 48 48 0 1 1 104 70" stroke-dasharray="220" stroke-dashoffset="220" />
+        </svg>
+        <div class="speedo-text">
+          <div id="hud-speed-val" class="speedo-num">0</div>
+          <div class="speedo-unit">KM/H <span id="hud-gear" class="gear-tag">D</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Multi-Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div class="touch-cluster touch-left-cluster">
+        <button id="touch-left" class="touch-btn touch-steer" aria-label="Turn Left">◀</button>
+        <button id="touch-right" class="touch-btn touch-steer" aria-label="Turn Right">▶</button>
+      </div>
+      <div class="touch-cluster touch-right-cluster">
+        <button id="touch-brake" class="touch-btn touch-handbrake" aria-label="Handbrake">BRAKE</button>
+        <button id="touch-backward" class="touch-btn touch-pedal" aria-label="Backward">▼</button>
+        <button id="touch-forward" class="touch-btn touch-pedal touch-gas" aria-label="Forward">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MENU -->
+  <section id="screen-pause" class="overlay-screen hidden">
+    <div class="modal-shell glass-panel narrow-panel">
+      <h2 style="text-align:center;">Game Paused</h2>
+      <p class="muted" style="text-align:center; margin-bottom: 1.25rem;">Take a breather or adjust your run</p>
+      <div class="stack-actions">
+        <button id="btn-resume" class="btn btn-primary btn-lg">▶ Resume</button>
+        <button id="btn-restart" class="btn btn-secondary btn-lg">↺ Restart Mission</button>
+        <button id="btn-pause-menu" class="btn btn-ghost btn-lg">🏠 Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULT SCREEN -->
+  <section id="screen-result" class="overlay-screen hidden">
+    <div class="modal-shell glass-panel narrow-panel">
+      <h2 id="result-title" class="result-win">Mission Completed!</h2>
+      <p id="result-reason" class="muted" style="text-align:center;"></p>
+      <div id="result-stars" class="result-stars"></div>
+
+      <div class="result-stats">
+        <div class="res-box">
+          <small>Time Taken</small>
+          <strong id="res-time">0.0s</strong>
+        </div>
+        <div class="res-box">
+          <small>Coins Earned</small>
+          <strong id="res-coins">+0</strong>
+        </div>
+        <div class="res-box">
+          <small>Total Score</small>
+          <strong id="res-score">0</strong>
+        </div>
+        <div class="res-box">
+          <small>Collisions</small>
+          <strong id="res-hits">0</strong>
+        </div>
+      </div>
+
+      <div class="stack-actions">
+        <button id="btn-next-mission" class="btn btn-primary btn-lg">Next Mission →</button>
+        <button id="btn-retry" class="btn btn-secondary btn-lg">↺ Retry</button>
+        <button id="btn-result-menu" class="btn btn-ghost">Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Scripts (Classic UMD loading so both file:// and http:// work reliably) -->
+  <script src="vendor/three.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/carBuilder.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/missions.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
