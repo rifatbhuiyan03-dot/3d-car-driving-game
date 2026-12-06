@@ -62,8 +62,7 @@
       var sp = spawns[i];
       var carId = trafficPool[i % trafficPool.length];
       var carDef = global.GameConfig.getCarById(carId);
-      var colorDef = global.GameConfig.getColorById(carDef.defaultColor);
-      var visual = global.CarFactory.createCarMesh(carDef, colorDef.hex, true);
+      var visual = global.CarFactory.createCarMesh(carDef, { mode: 'original' }, true);
       this.group.add(visual.root);
 
       var d = DIRS[sp.dir];

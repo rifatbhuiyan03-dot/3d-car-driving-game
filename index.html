@@ -124,10 +124,27 @@
           </div>
 
           <div id="garage-paint-wrap" class="paint-block">
-            <label>Paint Finish</label>
-            <div id="garage-swatches" class="swatch-grid"></div>
+            <div class="paint-header">
+              <label>Body Paint</label>
+              <span id="garage-color-status" class="color-mode-pill">Original</span>
+            </div>
+            <div class="color-mode-row">
+              <button id="btn-color-original" type="button" class="mode-toggle-btn active">Original Color</button>
+              <button id="btn-color-custom" type="button" class="mode-toggle-btn">Custom Color</button>
+              <button id="btn-color-reset" type="button" class="btn-reset-color" title="Restore original factory paint">Reset Color</button>
+            </div>
+            <div id="garage-custom-panel" class="custom-paint-panel">
+              <div id="garage-swatches" class="swatch-grid"></div>
+              <div class="hex-picker-row">
+                <label for="garage-hex-picker" class="hex-label">Custom HEX</label>
+                <div class="hex-input-wrap">
+                  <input id="garage-hex-picker" type="color" value="#dc2626" aria-label="Custom HEX body color picker" />
+                  <span id="garage-hex-value" class="hex-code">#dc2626</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div id="garage-livery-note" class="muted hidden" style="font-size:0.82rem;">Official factory livery finish</div>
+          <div id="garage-livery-note" class="muted hidden" style="font-size:0.8rem;">Official multi-color factory livery preserved</div>
 
           <button id="btn-garage-action" class="btn btn-primary btn-lg">Select Car</button>
         </div>

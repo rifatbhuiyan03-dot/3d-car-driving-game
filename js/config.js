@@ -7,14 +7,17 @@
   var STORAGE_KEY = 'apex_drive_lowpoly_city_v4';
 
   var PAINT_COLORS = [
-    { id: 'blue', name: 'Cobalt Blue', hex: 0x2563eb, css: '#2563eb' },
-    { id: 'red', name: 'Crimson Red', hex: 0xdc2626, css: '#dc2626' },
-    { id: 'white', name: 'Pearl White', hex: 0xf1f5f9, css: '#f1f5f9' },
-    { id: 'black', name: 'Obsidian Black', hex: 0x1e242b, css: '#1e242b' },
-    { id: 'green', name: 'Forest Green', hex: 0x16a34a, css: '#16a34a' },
-    { id: 'yellow', name: 'Taxi Yellow', hex: 0xf59e0b, css: '#f59e0b' },
-    { id: 'brown', name: 'Chestnut Brown', hex: 0x7c4a2d, css: '#7c4a2d' },
-    { id: 'orange', name: 'Sunset Orange', hex: 0xea580c, css: '#ea580c' }
+    { id: 'red', name: 'Red', hex: 0xdc2626, css: '#dc2626' },
+    { id: 'blue', name: 'Blue', hex: 0x2563eb, css: '#2563eb' },
+    { id: 'green', name: 'Green', hex: 0x16a34a, css: '#16a34a' },
+    { id: 'yellow', name: 'Yellow', hex: 0xf59e0b, css: '#f59e0b' },
+    { id: 'black', name: 'Black', hex: 0x1e242b, css: '#1e242b' },
+    { id: 'white', name: 'White', hex: 0xf1f5f9, css: '#f1f5f9' },
+    { id: 'orange', name: 'Orange', hex: 0xf97316, css: '#f97316' },
+    { id: 'purple', name: 'Purple', hex: 0x7c3aed, css: '#7c3aed' },
+    { id: 'pink', name: 'Pink', hex: 0xec4899, css: '#ec4899' },
+    { id: 'silver', name: 'Silver', hex: 0xcbd5e1, css: '#cbd5e1' },
+    { id: 'grey', name: 'Grey', hex: 0x64748b, css: '#64748b' }
   ];
 
   // All 15 requested vehicles matching Kenney Car Kit (CC0 1.0) GLB models
@@ -27,6 +30,7 @@
       scale: 1.88,
       swatch: [6, 1],
       defaultColor: 'blue',
+      factoryHex: 0x2563eb,
       allowCustomColor: true,
       price: 0,
       description: 'Sleek rear-wing low-poly sports coupe tuned for high-speed corners and agile drifting.',
@@ -41,6 +45,7 @@
       scale: 1.88,
       swatch: [6, 1],
       defaultColor: 'red',
+      factoryHex: null,
       allowCustomColor: true,
       price: 40,
       description: 'Classic crimson red track coupe with crisp throttle response and tight cornering grip.',
@@ -55,6 +60,7 @@
       scale: 1.90,
       swatch: [6, 1],
       defaultColor: 'white',
+      factoryHex: 0xf1f5f9,
       racingStripes: true,
       allowCustomColor: true,
       price: 150,
@@ -70,6 +76,7 @@
       scale: 1.90,
       swatch: null, // preserve authentic black & white livery + lightbar
       defaultColor: 'black',
+      factoryHex: null,
       allowCustomColor: false,
       price: 50,
       description: 'Black-and-white city patrol interceptor equipped with roof lightbar and high-torque pursuit tuning.',
@@ -82,9 +89,10 @@
       category: 'Commercial Sedan',
       glb: 'models/cars/taxi.glb',
       scale: 1.88,
-      swatch: null, // preserve authentic yellow taxi livery + roof sign
+      swatch: [4, 1], // yellow taxi body only (windows/bumpers/roof sign untouched)
       defaultColor: 'yellow',
-      allowCustomColor: false,
+      factoryHex: null, // uses exact untouched GLB in Original Color mode
+      allowCustomColor: true,
       price: 45,
       description: 'Iconic yellow city cab with roof sign and smooth urban suspension for Taxi Missions.',
       stats: { speed: 78, accel: 80, handling: 86 },
@@ -98,6 +106,7 @@
       scale: 1.88,
       swatch: [6, 1],
       defaultColor: 'white',
+      factoryHex: 0xf1f5f9,
       allowCustomColor: true,
       price: 0,
       description: 'Clean white everyday 4-door city sedan with balanced acceleration and predictable steering.',
@@ -112,6 +121,7 @@
       scale: 1.88,
       swatch: [6, 1],
       defaultColor: 'black',
+      factoryHex: 0x1e242b,
       allowCustomColor: true,
       price: 55,
       description: 'Sleek obsidian black sedan with refined highway cruising stability.',
@@ -126,6 +136,7 @@
       scale: 1.92,
       swatch: [3, 1],
       defaultColor: 'green',
+      factoryHex: null,
       allowCustomColor: true,
       price: 65,
       description: 'Rugged forest-green utility pickup with strong low-end torque and sturdy frame.',
@@ -140,6 +151,7 @@
       scale: 1.92,
       swatch: [3, 1],
       defaultColor: 'blue',
+      factoryHex: 0x2563eb,
       allowCustomColor: true,
       price: 75,
       description: 'Cobalt-blue workhorse pickup built for city hauling and confident cornering.',
@@ -154,6 +166,7 @@
       scale: 1.92,
       swatch: [4, 1],
       defaultColor: 'black',
+      factoryHex: 0x1e242b,
       allowCustomColor: true,
       price: 90,
       description: 'Full-size obsidian black SUV offering high seating posture and smooth cruise control.',
@@ -168,6 +181,7 @@
       scale: 1.92,
       swatch: [4, 1],
       defaultColor: 'brown',
+      factoryHex: 0x7c4a2d,
       allowCustomColor: true,
       price: 95,
       description: 'Chestnut-brown all-purpose SUV with comfortable suspension and steady road grip.',
@@ -182,6 +196,7 @@
       scale: 1.96,
       swatch: [3, 1],
       defaultColor: 'yellow',
+      factoryHex: 0xf59e0b,
       allowCustomColor: true,
       price: 70,
       description: 'High-capacity yellow box delivery truck built for City Delivery Missions.',
@@ -197,6 +212,7 @@
       scaleZ: 1.28, // bus-length proportion
       swatch: [7, 1],
       defaultColor: 'blue',
+      factoryHex: null,
       allowCustomColor: true,
       price: 110,
       description: 'Long-wheelbase blue city transit bus with wide turning radius and heavy momentum.',
@@ -211,6 +227,7 @@
       scale: 1.96,
       swatch: null, // preserve authentic white/red emergency markings
       defaultColor: 'white',
+      factoryHex: null,
       allowCustomColor: false,
       price: 130,
       description: 'Emergency rescue ambulance with roof beacons and responsive heavy-chassis suspension.',
@@ -223,9 +240,10 @@
       category: 'Heavy Emergency',
       glb: 'models/cars/fire-truck.glb',
       scale: 2.02,
-      swatch: null, // preserve authentic red fire engine livery
+      swatch: [6, 1], // red fire engine body only (equipment, lights, grille, tires untouched)
       defaultColor: 'red',
-      allowCustomColor: false,
+      factoryHex: null, // exact untouched GLB in Original Color mode
+      allowCustomColor: true,
       price: 180,
       description: 'Heavy-duty red fire engine with massive road presence, long wheelbase, and high momentum.',
       stats: { speed: 70, accel: 66, handling: 62 },
@@ -374,7 +392,7 @@
     coins: 120,
     unlockedCars: ['blue_sports', 'white_sedan'],
     selectedCar: 'blue_sports',
-    carColors: {},
+    carColorPrefs: {}, // { [carId]: { mode: 'original' | 'custom', hex: '#2563eb' } }
     bestScores: {},
     settings: {
       quality: 'auto',
@@ -403,8 +421,16 @@
         if (parsed.selectedCar && merged.unlockedCars.includes(parsed.selectedCar)) {
           merged.selectedCar = parsed.selectedCar;
         }
+        if (parsed.carColorPrefs && typeof parsed.carColorPrefs === 'object') {
+          Object.assign(merged.carColorPrefs, parsed.carColorPrefs);
+        }
         if (parsed.carColors && typeof parsed.carColors === 'object') {
-          Object.assign(merged.carColors, parsed.carColors);
+          Object.keys(parsed.carColors).forEach(function (cid) {
+            if (!merged.carColorPrefs[cid]) {
+              var legacyCol = getColorById(parsed.carColors[cid]);
+              merged.carColorPrefs[cid] = { mode: 'custom', hex: legacyCol.css };
+            }
+          });
         }
         if (parsed.bestScores && typeof parsed.bestScores === 'object') {
           merged.bestScores = parsed.bestScores;
@@ -437,6 +463,48 @@
     return PAINT_COLORS.find(function (c) { return c.id === id; }) || PAINT_COLORS[0];
   }
 
+  function parseHexNumber(hexInput) {
+    if (typeof hexInput === 'number' && isFinite(hexInput)) return hexInput;
+    if (typeof hexInput === 'string') {
+      var clean = hexInput.trim().replace(/^#/, '');
+      if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
+    }
+    return null;
+  }
+
+  function formatHexCss(hexInput) {
+    if (typeof hexInput === 'string') {
+      var clean = hexInput.trim().replace(/^#/, '');
+      if (/^[0-9a-fA-F]{6}$/.test(clean)) return '#' + clean.toLowerCase();
+    }
+    if (typeof hexInput === 'number' && isFinite(hexInput)) {
+      return '#' + ('000000' + (hexInput >>> 0).toString(16)).slice(-6);
+    }
+    return '#dc2626';
+  }
+
+  function resolveCarColorPref(save, carDef) {
+    var pref = (save && save.carColorPrefs && save.carColorPrefs[carDef.id]) || null;
+    var defaultCol = getColorById(carDef.defaultColor);
+    var defaultCss = defaultCol ? defaultCol.css : '#dc2626';
+    if (!carDef.allowCustomColor || !carDef.swatch) {
+      return { mode: 'original', hex: defaultCss, hexInt: null };
+    }
+    if (!pref || pref.mode !== 'custom') {
+      return {
+        mode: 'original',
+        hex: carDef.factoryHex != null ? formatHexCss(carDef.factoryHex) : defaultCss,
+        hexInt: carDef.factoryHex != null ? carDef.factoryHex : null
+      };
+    }
+    var hexCss = formatHexCss(pref.hex || defaultCss);
+    return {
+      mode: 'custom',
+      hex: hexCss,
+      hexInt: parseHexNumber(hexCss)
+    };
+  }
+
   function getMissionById(id) {
     return MISSIONS.find(function (m) { return m.id === id; }) || MISSIONS[0];
   }
@@ -449,6 +517,9 @@
     detectAutoQuality: detectAutoQuality,
     getCarById: getCarById,
     getColorById: getColorById,
-    getMissionById: getMissionById
+    getMissionById: getMissionById,
+    parseHexNumber: parseHexNumber,
+    formatHexCss: formatHexCss,
+    resolveCarColorPref: resolveCarColorPref
   };
 })(window);

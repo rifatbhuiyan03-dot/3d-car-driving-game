@@ -270,8 +270,7 @@
     for (var i = 0; i < rivalSpecs.length; i++) {
       var spec = rivalSpecs[i];
       var def = global.GameConfig.getCarById(spec.carId);
-      var col = global.GameConfig.getColorById(def.defaultColor);
-      var visual = global.CarFactory.createCarMesh(def, col.hex, true);
+      var visual = global.CarFactory.createCarMesh(def, { mode: 'original' }, true);
       this.missionGroup.add(visual.root);
 
       this.racers.push({

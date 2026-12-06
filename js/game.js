@@ -187,14 +187,13 @@
 
   Game.prototype._initCar = function (overrideCarId) {
     var carDef = CFG.getCarById(overrideCarId || this.save.selectedCar);
-    var colorId = this.save.carColors[carDef.id] || carDef.defaultColor;
-    var colorDef = CFG.getColorById(colorId);
+    var colorPref = CFG.resolveCarColorPref(this.save, carDef);
 
     if (this.carVisual && this.carVisual.root) {
       this.scene.remove(this.carVisual.root);
     }
     this.carDef = carDef;
-    this.carVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex, false);
+    this.carVisual = global.CarFactory.createCarMesh(carDef, colorPref, false);
     this.carVisual.setHeadlights(this.headlightsEnabled);
     this.scene.add(this.carVisual.root);
 
@@ -367,6 +366,26 @@
     click('btn-garage-action', function () {
       self._handleGaragePrimaryAction();
     });
+
+    click('btn-color-original', function () {
+      self._applyGarageColorAction('original');
+    });
+    click('btn-color-custom', function () {
+      self._applyGarageColorAction('custom');
+    });
+    click('btn-color-reset', function () {
+      self._applyGarageColorAction('reset');
+    });
+
+    var hexPicker = document.getElementById('garage-hex-picker');
+    if (hexPicker) {
+      hexPicker.addEventListener('input', function () {
+        self._applyGarageColorAction('custom', hexPicker.value, true);
+      });
+      hexPicker.addEventListener('change', function () {
+        self._applyGarageColorAction('custom', hexPicker.value, false);
+      });
+    }
 
     var qualitySel = document.getElementById('setting-quality');
     qualitySel.addEventListener('change', function () {
@@ -671,17 +690,126 @@
     this.garageCamera.updateProjectionMatrix();
   };
 
+  Game.prototype._applyGarageColorAction = function (action, hexValue, silent) {
+    var carDef = CFG.CARS[this.garageCarIndex];
+    if (!carDef || !carDef.allowCustomColor || !carDef.swatch) return;
+
+    if (!silent) {
+      global.SoundEngine.init();
+      global.SoundEngine.playClick();
+    }
+
+    var existing = this.save.carColorPrefs[carDef.id];
+    var defaultCss = CFG.formatHexCss(carDef.factoryHex != null ? carDef.factoryHex : CFG.getColorById(carDef.defaultColor).hex);
+
+    if (action === 'reset') {
+      delete this.save.carColorPrefs[carDef.id];
+    } else if (action === 'original') {
+      this.save.carColorPrefs[carDef.id] = {
+        mode: 'original',
+        hex: (existing && existing.hex) ? CFG.formatHexCss(existing.hex) : defaultCss
+      };
+    } else if (action === 'custom') {
+      var chosenCss = hexValue
+        ? CFG.formatHexCss(hexValue)
+        : ((existing && existing.hex) ? CFG.formatHexCss(existing.hex) : defaultCss);
+      this.save.carColorPrefs[carDef.id] = {
+        mode: 'custom',
+        hex: chosenCss
+      };
+    }
+
+    CFG.StorageManager.save(this.save);
+    var resolved = CFG.resolveCarColorPref(this.save, carDef);
+
+    if (this.garageCarVisual && this.garageCarVisual.setColorPref) {
+      this.garageCarVisual.setColorPref(resolved);
+    }
+    if (this.save.selectedCar === carDef.id && this.carVisual && this.carVisual.setColorPref) {
+      this.carVisual.setColorPref(resolved);
+    }
+
+    this._updateGaragePaintUI();
+  };
+
+  Game.prototype._updateGaragePaintUI = function () {
+    var carDef = CFG.CARS[this.garageCarIndex];
+    var resolved = CFG.resolveCarColorPref(this.save, carDef);
+    var savedPref = this.save.carColorPrefs[carDef.id];
+
+    var paintWrap = document.getElementById('garage-paint-wrap');
+    var liveryNote = document.getElementById('garage-livery-note');
+    var statusPill = document.getElementById('garage-color-status');
+    var btnOrig = document.getElementById('btn-color-original');
+    var btnCustom = document.getElementById('btn-color-custom');
+    var btnReset = document.getElementById('btn-color-reset');
+    var customPanel = document.getElementById('garage-custom-panel');
+    var swatchWrap = document.getElementById('garage-swatches');
+    var hexPicker = document.getElementById('garage-hex-picker');
+    var hexLabel = document.getElementById('garage-hex-value');
+
+    paintWrap.classList.remove('hidden');
+    swatchWrap.innerHTML = '';
+
+    if (!carDef.allowCustomColor || !carDef.swatch) {
+      btnOrig.classList.add('active');
+      btnOrig.disabled = false;
+      btnCustom.classList.remove('active');
+      btnCustom.disabled = true;
+      btnReset.disabled = true;
+      statusPill.textContent = 'Original Livery';
+      statusPill.classList.remove('is-custom');
+      customPanel.classList.add('hidden');
+      liveryNote.classList.remove('hidden');
+      return;
+    }
+
+    liveryNote.classList.add('hidden');
+    customPanel.classList.remove('hidden');
+    btnOrig.disabled = false;
+    btnCustom.disabled = false;
+    btnReset.disabled = (resolved.mode === 'original' && !savedPref);
+
+    var isCustom = (resolved.mode === 'custom');
+    btnOrig.classList.toggle('active', !isCustom);
+    btnCustom.classList.toggle('active', isCustom);
+    customPanel.classList.toggle('dimmed', !isCustom);
+
+    statusPill.textContent = isCustom ? 'Custom' : 'Original';
+    statusPill.classList.toggle('is-custom', isCustom);
+
+    var activeCss = isCustom
+      ? resolved.hex
+      : ((savedPref && savedPref.hex) ? CFG.formatHexCss(savedPref.hex) : resolved.hex);
+    if (hexPicker) hexPicker.value = activeCss;
+    if (hexLabel) hexLabel.textContent = isCustom ? activeCss : 'Factory';
+
+    var self = this;
+    CFG.PAINT_COLORS.forEach(function (col) {
+      var sw = document.createElement('button');
+      sw.type = 'button';
+      var isSwatchActive = isCustom && (col.css.toLowerCase() === resolved.hex.toLowerCase());
+      sw.className = 'swatch-btn' + (isSwatchActive ? ' selected' : '');
+      sw.style.backgroundColor = col.css;
+      sw.title = col.name + ' (' + col.css.toUpperCase() + ')';
+      sw.setAttribute('aria-label', col.name);
+      sw.addEventListener('click', function () {
+        self._applyGarageColorAction('custom', col.css, false);
+      });
+      swatchWrap.appendChild(sw);
+    });
+  };
+
   Game.prototype._refreshGarageView = function () {
     var carDef = CFG.CARS[this.garageCarIndex];
     var isUnlocked = this.save.unlockedCars.includes(carDef.id);
     var isSelected = this.save.selectedCar === carDef.id;
-    var colorId = this.save.carColors[carDef.id] || carDef.defaultColor;
-    var colorDef = CFG.getColorById(colorId);
+    var colorPref = CFG.resolveCarColorPref(this.save, carDef);
 
     if (this.garageCarRoot) {
       this.garageScene.remove(this.garageCarRoot);
     }
-    this.garageCarVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex, true);
+    this.garageCarVisual = global.CarFactory.createCarMesh(carDef, colorPref, true);
     this.garageCarRoot = this.garageCarVisual.root;
     this.garageCarRoot.rotation.y = this.garageTurntableAngle;
     this.garageScene.add(this.garageCarRoot);
@@ -695,38 +823,7 @@
     document.getElementById('stat-accel').style.width = carDef.stats.accel + '%';
     document.getElementById('stat-handling').style.width = carDef.stats.handling + '%';
 
-    // Show color options only where appropriate (customizable paint models, not Police/Ambulance/Fire/Taxi)
-    var paintWrap = document.getElementById('garage-paint-wrap');
-    var liveryNote = document.getElementById('garage-livery-note');
-    var swatchWrap = document.getElementById('garage-swatches');
-    swatchWrap.innerHTML = '';
-
-    if (carDef.allowCustomColor) {
-      paintWrap.classList.remove('hidden');
-      liveryNote.classList.add('hidden');
-      var self = this;
-      CFG.PAINT_COLORS.forEach(function (col) {
-        var sw = document.createElement('button');
-        sw.className = 'swatch-btn' + (col.id === colorId ? ' selected' : '');
-        sw.style.backgroundColor = col.css;
-        sw.title = col.name;
-        sw.addEventListener('click', function () {
-          global.SoundEngine.init();
-          global.SoundEngine.playClick();
-          self.save.carColors[carDef.id] = col.id;
-          CFG.StorageManager.save(self.save);
-          self.garageCarVisual.setColor(col.hex);
-          if (self.save.selectedCar === carDef.id) {
-            self._initCar();
-          }
-          self._refreshGarageView();
-        });
-        swatchWrap.appendChild(sw);
-      });
-    } else {
-      paintWrap.classList.add('hidden');
-      liveryNote.classList.remove('hidden');
-    }
+    this._updateGaragePaintUI();
 
     var actionBtn = document.getElementById('btn-garage-action');
     actionBtn.className = 'btn btn-lg';

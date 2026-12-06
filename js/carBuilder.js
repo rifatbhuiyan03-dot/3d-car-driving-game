@@ -58,20 +58,31 @@
     return Promise.all(promises);
   }
 
+  function parseHexValue(colorInput) {
+    if (typeof colorInput === 'number' && isFinite(colorInput)) return colorInput >>> 0;
+    if (typeof colorInput === 'string') {
+      var clean = colorInput.trim().replace(/^#/, '');
+      if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
+    }
+    return 0xdc2626;
+  }
+
   function hexToRgb(hex) {
+    var val = parseHexValue(hex);
     return {
-      r: (hex >> 16) & 255,
-      g: (hex >> 8) & 255,
-      b: hex & 255
+      r: (val >> 16) & 255,
+      g: (val >> 8) & 255,
+      b: val & 255
     };
   }
 
   function createRecoloredMaterial(sourceMat, swatch, colorHex) {
     if (!sourceMat || !sourceMat.map || !sourceMat.map.image) return sourceMat;
+    var normHex = parseHexValue(colorHex);
     var img = sourceMat.map.image;
     var w = img.width || 512;
     var h = img.height || 512;
-    var key = (sourceMat.map.uuid || 'tex') + '_' + swatch[0] + '_' + swatch[1] + '_' + colorHex;
+    var key = (sourceMat.map.uuid || 'tex') + '_' + swatch[0] + '_' + swatch[1] + '_' + normHex;
     if (recoloredMatCache[key]) return recoloredMatCache[key];
 
     var c = document.createElement('canvas');
@@ -86,7 +97,7 @@
     var sx = swatch[0] * cellW;
     var sy = swatch[1] * cellH;
 
-    var rgb = hexToRgb(colorHex);
+    var rgb = hexToRgb(normHex);
     var lightCss = 'rgb(' + Math.min(255, Math.round(rgb.r * 1.12 + 12)) + ',' +
       Math.min(255, Math.round(rgb.g * 1.12 + 12)) + ',' +
       Math.min(255, Math.round(rgb.b * 1.12 + 12)) + ')';
@@ -94,7 +105,7 @@
       Math.max(0, Math.round(rgb.g * 0.80)) + ',' +
       Math.max(0, Math.round(rgb.b * 0.80)) + ')';
 
-    // Preserve Kenney's 2-half swatch shading inside the target cell
+    // Preserve Kenney's 2-half swatch shading inside the target cell (body paint cell only)
     ctx.fillStyle = lightCss;
     ctx.fillRect(sx, sy, Math.ceil(cellW * 0.5), cellH);
     ctx.fillStyle = shadeCss;
@@ -117,17 +128,68 @@
     return mat;
   }
 
-  function applyVehicleColor(modelGroup, carDef, colorHex) {
-    if (!carDef.swatch) return;
+  function snapshotOriginalMaterials(modelGroup) {
     modelGroup.traverse(function (child) {
-      if (child.isMesh && child.material) {
-        if (!child.userData._origMat) child.userData._origMat = child.material;
-        child.material = createRecoloredMaterial(child.userData._origMat, carDef.swatch, colorHex);
+      if (child.isMesh && child.material && !child.userData._origMat) {
+        child.userData._origMat = child.material;
       }
     });
   }
 
-  function createCarMesh(carDef, colorHex, isTraffic) {
+  function restoreUntouchedGLBMaterials(modelGroup) {
+    modelGroup.traverse(function (child) {
+      if (child.isMesh && child.userData._origMat) {
+        child.material = child.userData._origMat;
+      }
+    });
+  }
+
+  function applyVehicleColor(modelGroup, carDef, colorHex) {
+    if (!carDef.swatch || !carDef.allowCustomColor) {
+      restoreUntouchedGLBMaterials(modelGroup);
+      return;
+    }
+    modelGroup.traverse(function (child) {
+      if (!child.isMesh || !child.material) return;
+      if (!child.userData._origMat) child.userData._origMat = child.material;
+      // Preserve wheels and grilles strictly on their original GLB material
+      if (child.name && (child.name.indexOf('wheel-') === 0 || child.name === 'grill')) {
+        child.material = child.userData._origMat;
+        return;
+      }
+      child.material = createRecoloredMaterial(child.userData._origMat, carDef.swatch, colorHex);
+    });
+  }
+
+  function restoreOriginalColor(modelGroup, carDef) {
+    if (carDef.factoryHex != null && carDef.swatch && carDef.allowCustomColor) {
+      applyVehicleColor(modelGroup, carDef, carDef.factoryHex);
+    } else {
+      restoreUntouchedGLBMaterials(modelGroup);
+    }
+  }
+
+  function applyColorSpec(modelGroup, carDef, colorSpec) {
+    if (!colorSpec || colorSpec === 'original') {
+      restoreOriginalColor(modelGroup, carDef);
+      return;
+    }
+    if (typeof colorSpec === 'object') {
+      if (colorSpec.mode !== 'custom' || !carDef.allowCustomColor || !carDef.swatch) {
+        restoreOriginalColor(modelGroup, carDef);
+      } else {
+        applyVehicleColor(modelGroup, carDef, colorSpec.hex || carDef.factoryHex || 0xdc2626);
+      }
+      return;
+    }
+    if (carDef.swatch && carDef.allowCustomColor) {
+      applyVehicleColor(modelGroup, carDef, colorSpec);
+    } else {
+      restoreOriginalColor(modelGroup, carDef);
+    }
+  }
+
+  function createCarMesh(carDef, colorSpec, isTraffic) {
     var root = new THREE.Group();
     var bodyGroup = new THREE.Group();
     root.add(bodyGroup);
@@ -156,11 +218,9 @@
       var clone = cached.clone();
       modelWrap.add(clone);
 
-      // Apply swatch recoloring if car supports color variants
-      var activeHex = colorHex || (global.GameConfig.getColorById(carDef.defaultColor).hex);
-      if (carDef.swatch) {
-        applyVehicleColor(clone, carDef, activeHex);
-      }
+      // Snapshot untouched original GLB materials before any customization
+      snapshotOriginalMaterials(clone);
+      applyColorSpec(clone, carDef, colorSpec);
 
       // Wire up steering pivots on front wheels without breaking GLB hierarchy
       var wheelsByName = {};
@@ -212,9 +272,10 @@
         bodyGroup.add(hoodStripeL, hoodStripeR, roofStripeL, roofStripeR);
       }
     } else {
+      var fallbackHex = (colorSpec && typeof colorSpec === 'object') ? parseHexValue(colorSpec.hex || 0x2563eb) : parseHexValue(colorSpec || 0x2563eb);
       var fallback = new THREE.Mesh(
         new THREE.BoxGeometry(1.9, 1.1, 4.0),
-        new THREE.MeshStandardMaterial({ color: colorHex || 0x2563eb })
+        new THREE.MeshStandardMaterial({ color: fallbackHex })
       );
       fallback.position.y = 0.7;
       bodyGroup.add(fallback);
@@ -276,8 +337,14 @@
       hoodCamPos: hoodCamPos,
       hoodCamLook: hoodCamLook,
       setColor: function (hex) {
-        if (!carDef.swatch) return;
+        if (!carDef.swatch || !carDef.allowCustomColor) return;
         applyVehicleColor(modelWrap, carDef, hex);
+      },
+      setOriginalColor: function () {
+        restoreOriginalColor(modelWrap, carDef);
+      },
+      setColorPref: function (spec) {
+        applyColorSpec(modelWrap, carDef, spec);
       },
       setHeadlights: function (on) {
         headlightsOn = !!on;
