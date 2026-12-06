@@ -37,10 +37,8 @@
 
   TrafficManager.prototype.spawnTraffic = function (count) {
     this.clear();
-    var trafficPool = [
-      'white_sedan', 'black_sedan', 'taxi', 'green_pickup', 'blue_pickup',
-      'black_suv', 'brown_suv', 'blue_bus', 'yellow_delivery', 'blue_sports', 'police_car'
-    ];
+    var cars = global.GameConfig.CARS;
+    if (!cars || cars.length === 0) return;
 
     var spawns = [
       { ix: 1, iz: 2, dir: 0 },
@@ -57,12 +55,12 @@
       { ix: 4, iz: 0, dir: 2 }
     ];
 
-    var total = Math.min(count || 10, spawns.length);
+    var total = Math.min(count || 4, spawns.length);
     for (var i = 0; i < total; i++) {
       var sp = spawns[i];
-      var carId = trafficPool[i % trafficPool.length];
-      var carDef = global.GameConfig.getCarById(carId);
-      var visual = global.CarFactory.createCarMesh(carDef, { mode: 'original' }, true);
+      var carDef = cars[i % cars.length];
+      var visual = global.CarFactory.createCarMesh(carDef, null, true);
+      if (visual.error) continue;
       this.group.add(visual.root);
 
       var d = DIRS[sp.dir];

@@ -1,14 +1,15 @@
 /**
- * GLB Vehicle Asset Loader & Instance Builder (Kenney Car Kit CC0 1.0)
- * Preloads & caches each .glb model once, clones instances with shared geometries,
- * performs non-destructive colormap swatch recoloring, adds racing stripes,
- * configures front-wheel steering pivots, rolling rotation, headlights & brake lights.
+ * GLB Vehicle Asset Loader & Instance Builder
+ * Loads ONLY provided 3D car models from models/Cars models/, preserves all original
+ * materials, colors, and textures without modification, removes SketchUp edge/backdrop
+ * artifacts, separates merged wheel geometry into 4 rotating/steering wheels,
+ * and surfaces explicit loading errors with zero placeholder/box fallbacks.
  */
 (function (global) {
   'use strict';
 
-  var gltfCache = {}; // url -> { scene, bounds }
-  var recoloredMatCache = {}; // cacheKey -> MeshStandardMaterial
+  var gltfCache = {};  // url -> prepared THREE.Group template
+  var gltfErrors = {}; // url -> error string
   var loader = null;
 
   function getLoader() {
@@ -18,9 +19,188 @@
     return loader;
   }
 
+  function encodeAssetUrl(url) {
+    return encodeURI(url);
+  }
+
+  function splitMergedWheelMeshes(scene) {
+    var wheelMaterialNames = ['Profiel02', 'Tyre Side', '1'];
+    var candidateMeshes = [];
+    scene.updateMatrixWorld(true);
+
+    scene.traverse(function (child) {
+      if (!child.isMesh || !child.material || !child.geometry) return;
+      var matName = child.material.name || '';
+      if (wheelMaterialNames.indexOf(matName) === -1) return;
+      var box = new THREE.Box3().setFromObject(child);
+      var size = new THREE.Vector3();
+      box.getSize(size);
+      // Verify mesh genuinely spans across both left/right and front/rear wheels
+      if (size.x > 1.2 && size.z > 1.5) {
+        candidateMeshes.push({ mesh: child, box: box });
+      }
+    });
+
+    if (candidateMeshes.length === 0) return;
+
+    var combinedBox = new THREE.Box3();
+    candidateMeshes.forEach(function (item) {
+      combinedBox.union(item.box);
+    });
+    var midX = (combinedBox.min.x + combinedBox.max.x) * 0.5;
+    var midZ = (combinedBox.min.z + combinedBox.max.z) * 0.5;
+
+    var corners = {
+      'wheel-front-left':  { parts: [], box: new THREE.Box3() },
+      'wheel-front-right': { parts: [], box: new THREE.Box3() },
+      'wheel-back-left':   { parts: [], box: new THREE.Box3() },
+      'wheel-back-right':  { parts: [], box: new THREE.Box3() }
+    };
+
+    candidateMeshes.forEach(function (item) {
+      var mesh = item.mesh;
+      var geo = mesh.geometry;
+      var posAttr = geo.attributes.position;
+      if (!posAttr) return;
+
+      var idxAttr = geo.index;
+      var triVertCount = idxAttr ? idxAttr.count : posAttr.count;
+      var attrNames = Object.keys(geo.attributes);
+
+      var cornerBuckets = {
+        'wheel-front-left':  {},
+        'wheel-front-right': {},
+        'wheel-back-left':   {},
+        'wheel-back-right':  {}
+      };
+      Object.keys(cornerBuckets).forEach(function (cname) {
+        attrNames.forEach(function (an) {
+          cornerBuckets[cname][an] = [];
+        });
+      });
+
+      var vPos = new THREE.Vector3();
+      var triVerts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      var triIndices = [0, 0, 0];
+
+      for (var t = 0; t + 2 < triVertCount; t += 3) {
+        var cx = 0;
+        var cz = 0;
+        for (var k = 0; k < 3; k++) {
+          var vi = idxAttr ? idxAttr.getX(t + k) : (t + k);
+          triIndices[k] = vi;
+          vPos.fromBufferAttribute(posAttr, vi).applyMatrix4(mesh.matrixWorld);
+          triVerts[k].copy(vPos);
+          cx += vPos.x;
+          cz += vPos.z;
+        }
+        cx /= 3;
+        cz /= 3;
+
+        var isFront = cz > midZ;
+        var isLeft = cx < midX;
+        var cornerName = isFront
+          ? (isLeft ? 'wheel-front-left' : 'wheel-front-right')
+          : (isLeft ? 'wheel-back-left' : 'wheel-back-right');
+
+        var bucket = cornerBuckets[cornerName];
+        for (var k2 = 0; k2 < 3; k2++) {
+          var vertIdx = triIndices[k2];
+          corners[cornerName].box.expandByPoint(triVerts[k2]);
+          for (var ai = 0; ai < attrNames.length; ai++) {
+            var attrName = attrNames[ai];
+            var attr = geo.attributes[attrName];
+            var itemSize = attr.itemSize;
+            var arr = attr.array;
+            var base = vertIdx * itemSize;
+            if (attrName === 'position') {
+              bucket.position.push(triVerts[k2].x, triVerts[k2].y, triVerts[k2].z);
+            } else {
+              for (var c = 0; c < itemSize; c++) {
+                bucket[attrName].push(arr[base + c]);
+              }
+            }
+          }
+        }
+      }
+
+      Object.keys(cornerBuckets).forEach(function (cname) {
+        var bucket = cornerBuckets[cname];
+        if (!bucket.position || bucket.position.length === 0) return;
+        var partGeo = new THREE.BufferGeometry();
+        attrNames.forEach(function (attrName) {
+          var origAttr = geo.attributes[attrName];
+          partGeo.setAttribute(
+            attrName,
+            new THREE.Float32BufferAttribute(bucket[attrName], origAttr.itemSize)
+          );
+        });
+        corners[cname].parts.push({ geo: partGeo, material: mesh.material });
+      });
+
+      if (mesh.parent) mesh.parent.remove(mesh);
+    });
+
+    Object.keys(corners).forEach(function (cname) {
+      var info = corners[cname];
+      if (info.parts.length === 0 || info.box.isEmpty()) return;
+
+      var center = new THREE.Vector3();
+      info.box.getCenter(center);
+
+      var wheelGroup = new THREE.Group();
+      wheelGroup.name = cname;
+      wheelGroup.position.copy(center);
+      wheelGroup.userData.wheelRadius = Math.max(0.22, (info.box.max.y - info.box.min.y) * 0.5);
+
+      info.parts.forEach(function (part) {
+        part.geo.translate(-center.x, -center.y, -center.z);
+        part.geo.computeBoundingSphere();
+        var subMesh = new THREE.Mesh(part.geo, part.material);
+        subMesh.castShadow = true;
+        subMesh.receiveShadow = true;
+        wheelGroup.add(subMesh);
+      });
+
+      scene.add(wheelGroup);
+    });
+  }
+
+  function prepareLoadedModel(scene) {
+    var toRemove = [];
+    scene.traverse(function (child) {
+      // Remove SketchUp black wireframe lines and the stray flat reference wallpaper (mesh-32)
+      if (child.isLineSegments || child.isLine || child.name === 'mesh-skp-edges' || child.name === 'mesh-32') {
+        toRemove.push(child);
+        return;
+      }
+      if (child.isMesh) {
+        if (child.material && child.material.name === '[Color A05]') {
+          toRemove.push(child);
+          return;
+        }
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+
+    toRemove.forEach(function (node) {
+      if (node.parent) node.parent.remove(node);
+    });
+
+    splitMergedWheelMeshes(scene);
+    return scene;
+  }
+
   function preloadAllModels(cars, onProgress) {
     var gltfLoader = getLoader();
-    if (!gltfLoader) return Promise.resolve();
+    if (!gltfLoader) {
+      var loaderErr = 'THREE.GLTFLoader is missing or failed to initialize.';
+      cars.forEach(function (c) {
+        if (c.glb) gltfErrors[c.glb] = loaderErr;
+      });
+      return Promise.resolve({ ok: false, errors: gltfErrors });
+    }
 
     var uniqueUrls = [];
     cars.forEach(function (c) {
@@ -30,332 +210,154 @@
     var done = 0;
     var promises = uniqueUrls.map(function (url) {
       return new Promise(function (resolve) {
+        var encodedUrl = encodeAssetUrl(url);
         gltfLoader.load(
-          url,
+          encodedUrl,
           function (gltf) {
-            gltf.scene.traverse(function (child) {
-              if (child.isMesh) {
-                child.castShadow = true;
-                child.receiveShadow = true;
-              }
-            });
-            gltfCache[url] = gltf.scene;
+            if (!gltf || !gltf.scene) {
+              gltfErrors[url] = 'Loaded GLB contained no 3D scene: ' + url;
+            } else {
+              gltfCache[url] = prepareLoadedModel(gltf.scene);
+            }
             done++;
-            if (onProgress) onProgress(done, uniqueUrls.length);
+            if (onProgress) onProgress(done, uniqueUrls.length, 1);
             resolve();
           },
-          undefined,
+          function (xhr) {
+            if (xhr && xhr.lengthComputable && xhr.total > 0 && onProgress) {
+              onProgress(done, uniqueUrls.length, Math.min(0.99, xhr.loaded / xhr.total));
+            }
+          },
           function (err) {
-            console.warn('Failed to load GLB:', url, err);
+            var msg = (err && err.message) ? err.message : String(err || 'Network or parse failure');
+            gltfErrors[url] = 'Failed to load ' + url + ' (' + msg + ')';
+            console.error('GLB load failed:', url, err);
             done++;
-            if (onProgress) onProgress(done, uniqueUrls.length);
+            if (onProgress) onProgress(done, uniqueUrls.length, 1);
             resolve();
           }
         );
       });
     });
 
-    return Promise.all(promises);
-  }
-
-  function parseHexValue(colorInput) {
-    if (typeof colorInput === 'number' && isFinite(colorInput)) return colorInput >>> 0;
-    if (typeof colorInput === 'string') {
-      var clean = colorInput.trim().replace(/^#/, '');
-      if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
-    }
-    return 0xdc2626;
-  }
-
-  function hexToRgb(hex) {
-    var val = parseHexValue(hex);
-    return {
-      r: (val >> 16) & 255,
-      g: (val >> 8) & 255,
-      b: val & 255
-    };
-  }
-
-  function createRecoloredMaterial(sourceMat, swatch, colorHex) {
-    if (!sourceMat || !sourceMat.map || !sourceMat.map.image) return sourceMat;
-    var normHex = parseHexValue(colorHex);
-    var img = sourceMat.map.image;
-    var w = img.width || 512;
-    var h = img.height || 512;
-    var key = (sourceMat.map.uuid || 'tex') + '_' + swatch[0] + '_' + swatch[1] + '_' + normHex;
-    if (recoloredMatCache[key]) return recoloredMatCache[key];
-
-    var c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    var ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
-
-    // Kenney colormap is an 8x4 grid. GLTF flipY=false uses top-to-bottom V, so row index in canvas:
-    var cellW = Math.floor(w / 8);
-    var cellH = Math.floor(h / 4);
-    var sx = swatch[0] * cellW;
-    var sy = swatch[1] * cellH;
-
-    var rgb = hexToRgb(normHex);
-    var lightCss = 'rgb(' + Math.min(255, Math.round(rgb.r * 1.12 + 12)) + ',' +
-      Math.min(255, Math.round(rgb.g * 1.12 + 12)) + ',' +
-      Math.min(255, Math.round(rgb.b * 1.12 + 12)) + ')';
-    var shadeCss = 'rgb(' + Math.max(0, Math.round(rgb.r * 0.80)) + ',' +
-      Math.max(0, Math.round(rgb.g * 0.80)) + ',' +
-      Math.max(0, Math.round(rgb.b * 0.80)) + ')';
-
-    // Preserve Kenney's 2-half swatch shading inside the target cell (body paint cell only)
-    ctx.fillStyle = lightCss;
-    ctx.fillRect(sx, sy, Math.ceil(cellW * 0.5), cellH);
-    ctx.fillStyle = shadeCss;
-    ctx.fillRect(sx + Math.floor(cellW * 0.5), sy, Math.ceil(cellW * 0.5), cellH);
-
-    var newTex = new THREE.CanvasTexture(c);
-    newTex.flipY = sourceMat.map.flipY;
-    newTex.encoding = sourceMat.map.encoding || THREE.sRGBEncoding;
-    newTex.magFilter = sourceMat.map.magFilter;
-    newTex.minFilter = sourceMat.map.minFilter;
-    newTex.needsUpdate = true;
-
-    var mat = sourceMat.clone();
-    mat.map = newTex;
-    mat.roughness = 0.42;
-    mat.metalness = 0.12;
-    mat.needsUpdate = true;
-
-    recoloredMatCache[key] = mat;
-    return mat;
-  }
-
-  function snapshotOriginalMaterials(modelGroup) {
-    modelGroup.traverse(function (child) {
-      if (child.isMesh && child.material && !child.userData._origMat) {
-        child.userData._origMat = child.material;
-      }
+    return Promise.all(promises).then(function () {
+      return {
+        ok: Object.keys(gltfErrors).length === 0,
+        errors: Object.assign({}, gltfErrors)
+      };
     });
   }
 
-  function restoreUntouchedGLBMaterials(modelGroup) {
-    modelGroup.traverse(function (child) {
-      if (child.isMesh && child.userData._origMat) {
-        child.material = child.userData._origMat;
-      }
+  function getLoadErrors() {
+    return Object.keys(gltfErrors).map(function (url) {
+      return { url: url, message: gltfErrors[url] };
     });
   }
 
-  function applyVehicleColor(modelGroup, carDef, colorHex) {
-    if (!carDef.swatch || !carDef.allowCustomColor) {
-      restoreUntouchedGLBMaterials(modelGroup);
-      return;
-    }
-    modelGroup.traverse(function (child) {
-      if (!child.isMesh || !child.material) return;
-      if (!child.userData._origMat) child.userData._origMat = child.material;
-      // Preserve wheels and grilles strictly on their original GLB material
-      if (child.name && (child.name.indexOf('wheel-') === 0 || child.name === 'grill')) {
-        child.material = child.userData._origMat;
-        return;
-      }
-      child.material = createRecoloredMaterial(child.userData._origMat, carDef.swatch, colorHex);
-    });
-  }
-
-  function restoreOriginalColor(modelGroup, carDef) {
-    if (carDef.factoryHex != null && carDef.swatch && carDef.allowCustomColor) {
-      applyVehicleColor(modelGroup, carDef, carDef.factoryHex);
-    } else {
-      restoreUntouchedGLBMaterials(modelGroup);
-    }
-  }
-
-  function applyColorSpec(modelGroup, carDef, colorSpec) {
-    if (!colorSpec || colorSpec === 'original') {
-      restoreOriginalColor(modelGroup, carDef);
-      return;
-    }
-    if (typeof colorSpec === 'object') {
-      if (colorSpec.mode !== 'custom' || !carDef.allowCustomColor || !carDef.swatch) {
-        restoreOriginalColor(modelGroup, carDef);
-      } else {
-        applyVehicleColor(modelGroup, carDef, colorSpec.hex || carDef.factoryHex || 0xdc2626);
-      }
-      return;
-    }
-    if (carDef.swatch && carDef.allowCustomColor) {
-      applyVehicleColor(modelGroup, carDef, colorSpec);
-    } else {
-      restoreOriginalColor(modelGroup, carDef);
-    }
-  }
-
-  function createCarMesh(carDef, colorSpec, isTraffic) {
+  function createCarMesh(carDef, _unused, isTraffic) {
     var root = new THREE.Group();
     var bodyGroup = new THREE.Group();
     root.add(bodyGroup);
 
-    var scale = carDef.scale || 1.9;
-    var scaleZ = carDef.scaleZ || 1.0;
-
     var cached = gltfCache[carDef.glb];
+    if (!cached) {
+      var errMsg = gltfErrors[carDef.glb] || ('3D model not loaded: ' + carDef.glb);
+      return {
+        root: root,
+        bodyGroup: bodyGroup,
+        hoodCamPos: new THREE.Object3D(),
+        hoodCamLook: new THREE.Object3D(),
+        error: errMsg,
+        setHeadlights: function () {},
+        isHeadlightsOn: function () { return false; },
+        updateVisuals: function () {}
+      };
+    }
+
+    var scale = carDef.scale || 1.0;
     var modelWrap = new THREE.Group();
-    modelWrap.rotation.y = Math.PI; // Kenney models face +Z; rotate to match game -Z forward
-    modelWrap.scale.set(scale, scale, scale * scaleZ);
+    modelWrap.rotation.y = Math.PI; // Model front points +Z; rotate 180 deg to align with -Z forward
+    modelWrap.scale.set(scale, scale, scale);
     bodyGroup.add(modelWrap);
 
-    var flWheel = null;
-    var frWheel = null;
-    var rlWheel = null;
-    var rrWheel = null;
+    var clone = cached.clone();
+    modelWrap.add(clone);
+
+    // Wire up steering pivots on separated front wheel groups
+    var flWheel = clone.getObjectByName('wheel-front-left') || null;
+    var frWheel = clone.getObjectByName('wheel-front-right') || null;
+    var rlWheel = clone.getObjectByName('wheel-back-left') || null;
+    var rrWheel = clone.getObjectByName('wheel-back-right') || null;
     var flPivot = new THREE.Group();
     var frPivot = new THREE.Group();
 
-    var sizeVec = new THREE.Vector3(1.9, 1.3, 4.0);
-    var boxMinZ = -2.0;
-    var boxMaxZ = 2.0;
+    function wrapFrontWheel(wheelNode, pivot) {
+      if (!wheelNode || !wheelNode.parent) return;
+      var parent = wheelNode.parent;
+      pivot.position.copy(wheelNode.position);
+      wheelNode.position.set(0, 0, 0);
+      parent.add(pivot);
+      pivot.add(wheelNode);
+    }
+    wrapFrontWheel(flWheel, flPivot);
+    wrapFrontWheel(frWheel, frPivot);
 
-    if (cached) {
-      var clone = cached.clone();
-      modelWrap.add(clone);
-
-      // Snapshot untouched original GLB materials before any customization
-      snapshotOriginalMaterials(clone);
-      applyColorSpec(clone, carDef, colorSpec);
-
-      // Wire up steering pivots on front wheels without breaking GLB hierarchy
-      var wheelsByName = {};
-      clone.traverse(function (node) {
-        if (node.name === 'wheel-front-left' || node.name === 'wheel-front-right' ||
-            node.name === 'wheel-back-left' || node.name === 'wheel-back-right') {
-          wheelsByName[node.name] = node;
-        }
-      });
-
-      function wrapFrontWheel(wheelNode, pivot) {
-        if (!wheelNode || !wheelNode.parent) return;
-        var parent = wheelNode.parent;
-        pivot.position.copy(wheelNode.position);
-        wheelNode.position.set(0, 0, 0);
-        parent.add(pivot);
-        pivot.add(wheelNode);
-      }
-
-      flWheel = wheelsByName['wheel-front-left'];
-      frWheel = wheelsByName['wheel-front-right'];
-      rlWheel = wheelsByName['wheel-back-left'];
-      rrWheel = wheelsByName['wheel-back-right'];
-      wrapFrontWheel(flWheel, flPivot);
-      wrapFrontWheel(frWheel, frPivot);
-
-      // Ground alignment using bounding box
-      clone.updateMatrixWorld(true);
-      var box = new THREE.Box3().setFromObject(modelWrap);
-      if (isFinite(box.min.y)) {
-        modelWrap.position.y -= box.min.y;
-      }
-      box.setFromObject(modelWrap);
-      box.getSize(sizeVec);
-      boxMinZ = box.min.z;
-      boxMaxZ = box.max.z;
-
-      // Racing stripes decal for White Striped Sports Car (#15)
-      if (carDef.racingStripes) {
-        var stripeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35 });
-        var hoodStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, sizeVec.z * 0.22), stripeMat);
-        hoodStripeL.position.set(-0.15, sizeVec.y * 0.56, boxMinZ + sizeVec.z * 0.20);
-        var hoodStripeR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, sizeVec.z * 0.22), stripeMat);
-        hoodStripeR.position.set(0.15, sizeVec.y * 0.56, boxMinZ + sizeVec.z * 0.20);
-        var roofStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, sizeVec.z * 0.26), stripeMat);
-        roofStripeL.position.set(-0.15, sizeVec.y + 0.008, boxMinZ + sizeVec.z * 0.54);
-        var roofStripeR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, sizeVec.z * 0.26), stripeMat);
-        roofStripeR.position.set(0.15, sizeVec.y + 0.008, boxMinZ + sizeVec.z * 0.54);
-        bodyGroup.add(hoodStripeL, hoodStripeR, roofStripeL, roofStripeR);
-      }
-    } else {
-      var fallbackHex = (colorSpec && typeof colorSpec === 'object') ? parseHexValue(colorSpec.hex || 0x2563eb) : parseHexValue(colorSpec || 0x2563eb);
-      var fallback = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 1.1, 4.0),
-        new THREE.MeshStandardMaterial({ color: fallbackHex })
-      );
-      fallback.position.y = 0.7;
-      bodyGroup.add(fallback);
+    // Center horizontally & align tire bottoms cleanly to Y = 0
+    clone.updateMatrixWorld(true);
+    var rawBox = new THREE.Box3().setFromObject(clone);
+    if (!rawBox.isEmpty()) {
+      var rawCenter = new THREE.Vector3();
+      rawBox.getCenter(rawCenter);
+      clone.position.x -= rawCenter.x;
+      clone.position.y -= rawBox.min.y;
+      clone.position.z -= rawCenter.z;
     }
 
-    // Dynamic working brake lights + headlights aligned cleanly to GLB bounds
-    var tailMat = new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      emissive: 0xff1111,
-      emissiveIntensity: 0.55,
-      roughness: 0.2
-    });
+    modelWrap.updateMatrixWorld(true);
+    var worldBox = new THREE.Box3().setFromObject(modelWrap);
+    var sizeVec = new THREE.Vector3(2.1, 1.5, 4.7);
+    var boxMinZ = -2.35;
+    if (!worldBox.isEmpty()) {
+      worldBox.getSize(sizeVec);
+      boxMinZ = worldBox.min.z;
+    }
+
+    // Dynamic road headlight illumination beam (no extra meshes covering original lights)
     var headlightBeam = null;
-    var headMat = null;
     var headlightsOn = true;
-
-    var hw = sizeVec.x * 0.5;
-
     if (!isTraffic) {
-      var tlGeo = new THREE.BoxGeometry(0.28, 0.10, 0.04);
-      var tlL = new THREE.Mesh(tlGeo, tailMat);
-      tlL.position.set(-hw * 0.58, sizeVec.y * 0.44, boxMaxZ - 0.02);
-      var tlR = new THREE.Mesh(tlGeo, tailMat);
-      tlR.position.set(hw * 0.58, sizeVec.y * 0.44, boxMaxZ - 0.02);
-      bodyGroup.add(tlL, tlR);
-
-      headMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xfffbeb,
-        emissiveIntensity: 1.5
-      });
-      var hlGeo = new THREE.BoxGeometry(0.26, 0.10, 0.04);
-      var hlL = new THREE.Mesh(hlGeo, headMat);
-      hlL.position.set(-hw * 0.58, sizeVec.y * 0.42, boxMinZ + 0.03);
-      var hlR = new THREE.Mesh(hlGeo, headMat);
-      hlR.position.set(hw * 0.58, sizeVec.y * 0.42, boxMinZ + 0.03);
-      bodyGroup.add(hlL, hlR);
-
-      headlightBeam = new THREE.SpotLight(0xfffbeb, 1.15, 42, Math.PI / 5.5, 0.55, 1.35);
-      headlightBeam.position.set(0, sizeVec.y * 0.52, boxMinZ + 0.05);
+      headlightBeam = new THREE.SpotLight(0xfffbeb, 1.2, 46, Math.PI / 5.2, 0.55, 1.3);
+      headlightBeam.position.set(0, sizeVec.y * 0.45, boxMinZ + 0.08);
       var targetObj = new THREE.Object3D();
-      targetObj.position.set(0, 0, boxMinZ - 18);
+      targetObj.position.set(0, 0, boxMinZ - 20);
       bodyGroup.add(headlightBeam, targetObj);
       headlightBeam.target = targetObj;
     }
 
-    // First-person hood/roof camera mounted cleanly above windshield so cabin never blocks view!
+    // First-person roof/hood camera above windshield so cabin never blocks road view
     var hoodCamPos = new THREE.Object3D();
     hoodCamPos.position.set(0, sizeVec.y + 0.14, boxMinZ + sizeVec.z * 0.36);
     var hoodCamLook = new THREE.Object3D();
     hoodCamLook.position.set(0, sizeVec.y * 0.72, boxMinZ - 14);
     bodyGroup.add(hoodCamPos, hoodCamLook);
 
-    var wheelRadius = 0.32 * scale;
+    var baseWheelRadius = (flWheel && flWheel.userData && flWheel.userData.wheelRadius) ? flWheel.userData.wheelRadius : 0.34;
+    var wheelRadius = baseWheelRadius * scale;
 
     return {
       root: root,
       bodyGroup: bodyGroup,
       hoodCamPos: hoodCamPos,
       hoodCamLook: hoodCamLook,
-      setColor: function (hex) {
-        if (!carDef.swatch || !carDef.allowCustomColor) return;
-        applyVehicleColor(modelWrap, carDef, hex);
-      },
-      setOriginalColor: function () {
-        restoreOriginalColor(modelWrap, carDef);
-      },
-      setColorPref: function (spec) {
-        applyColorSpec(modelWrap, carDef, spec);
-      },
+      error: null,
       setHeadlights: function (on) {
         headlightsOn = !!on;
-        if (headlightBeam) headlightBeam.intensity = headlightsOn ? 1.15 : 0;
-        if (headMat) headMat.emissiveIntensity = headlightsOn ? 1.4 : 0.15;
+        if (headlightBeam) headlightBeam.intensity = headlightsOn ? 1.2 : 0;
       },
       isHeadlightsOn: function () {
         return headlightsOn;
       },
       updateVisuals: function (steerAngle, forwardDist, isBraking, isReversing, pitch, roll) {
-        // Because modelWrap is rotated Math.PI around Y, negate steerAngle for matching visual turn
         if (flPivot) flPivot.rotation.y = steerAngle;
         if (frPivot) frPivot.rotation.y = steerAngle;
 
@@ -367,13 +369,13 @@
 
         bodyGroup.rotation.x = pitch;
         bodyGroup.rotation.z = roll;
-        if (tailMat) tailMat.emissiveIntensity = isBraking ? 3.2 : 0.45;
       }
     };
   }
 
   global.CarFactory = {
     preloadAllModels: preloadAllModels,
-    createCarMesh: createCarMesh
+    createCarMesh: createCarMesh,
+    getLoadErrors: getLoadErrors
   };
 })(window);

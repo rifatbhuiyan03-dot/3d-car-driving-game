@@ -222,8 +222,8 @@
   };
 
   MissionManager.prototype._setupPoliceChase = function (missionDef) {
-    var redCar = global.GameConfig.getCarById('red_sports');
-    var visual = global.CarFactory.createCarMesh(redCar, 0xdc2626, false);
+    var carDef = global.GameConfig.CARS[0];
+    var visual = global.CarFactory.createCarMesh(carDef, null, false);
     this.missionGroup.add(visual.root);
 
     // Flashing red/blue target ring under fleeing suspect
@@ -263,14 +263,15 @@
 
   MissionManager.prototype._setupRacing = function (missionDef) {
     this._setupCheckpoints(missionDef.checkpoints, missionDef.spawn);
+    var baseId = global.GameConfig.CARS[0].id;
     var rivalSpecs = [
-      { carId: 'white_stripe_sports', offsetX: -4.2, speed: 34.5 },
-      { carId: 'red_sports', offsetX: 4.2, speed: 32.5 }
+      { carId: baseId, offsetX: -4.2, speed: 34.5 },
+      { carId: baseId, offsetX: 4.2, speed: 32.5 }
     ];
     for (var i = 0; i < rivalSpecs.length; i++) {
       var spec = rivalSpecs[i];
       var def = global.GameConfig.getCarById(spec.carId);
-      var visual = global.CarFactory.createCarMesh(def, { mode: 'original' }, true);
+      var visual = global.CarFactory.createCarMesh(def, null, true);
       this.missionGroup.add(visual.root);
 
       this.racers.push({
