@@ -17,6 +17,7 @@
 
     this._treePlacements = [];
     this._lightPlacements = [];
+    this.trafficSignals = [];
   }
 
   WorldBuilder.prototype.addBoxCollider = function (cx, cz, w, d, tag) {
@@ -577,7 +578,7 @@
     this.createTree(98, 158, 1.1, true);
   };
 
-  WorldBuilder.prototype.createTrafficLight = function (x, z, rotY, greenLit) {
+  WorldBuilder.prototype.createTrafficLight = function (x, z, rotY, isNS) {
     var g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = rotY || 0;
@@ -590,9 +591,9 @@
     var headBox = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.25, 0.38), poleMat);
     headBox.position.set(3.2, 5.0, 0);
 
-    var rMat = new THREE.MeshBasicMaterial({ color: greenLit ? 0x3b0a0a : 0xef4444 });
+    var rMat = new THREE.MeshBasicMaterial({ color: isNS ? 0x3b0a0a : 0xef4444 });
     var yMat = new THREE.MeshBasicMaterial({ color: 0x422006 });
-    var gMat = new THREE.MeshBasicMaterial({ color: greenLit ? 0x22c55e : 0x052e16 });
+    var gMat = new THREE.MeshBasicMaterial({ color: isNS ? 0x22c55e : 0x052e16 });
 
     var lGeo = new THREE.CircleGeometry(0.11, 10);
     var rL = new THREE.Mesh(lGeo, rMat);
@@ -605,6 +606,19 @@
     g.add(pole, arm, headBox, rL, yL, gL);
     this.worldGroup.add(g);
     this.addBoxCollider(x, z, 0.5, 0.5, 'pole');
+    this.trafficSignals.push({ isNS: !!isNS, rMat: rMat, yMat: yMat, gMat: gMat });
+  };
+
+  WorldBuilder.prototype.updateTrafficSignals = function (phase) {
+    // phase: 'NS_GREEN' | 'NS_AMBER' | 'EW_GREEN' | 'EW_AMBER'
+    for (var i = 0; i < this.trafficSignals.length; i++) {
+      var sig = this.trafficSignals[i];
+      var isGreen = (sig.isNS && phase === 'NS_GREEN') || (!sig.isNS && phase === 'EW_GREEN');
+      var isAmber = (sig.isNS && phase === 'NS_AMBER') || (!sig.isNS && phase === 'EW_AMBER');
+      sig.gMat.color.setHex(isGreen ? 0x22c55e : 0x052e16);
+      sig.yMat.color.setHex(isAmber ? 0xfacc15 : 0x422006);
+      sig.rMat.color.setHex(!isGreen && !isAmber ? 0xef4444 : 0x3b0a0a);
+    }
   };
 
   WorldBuilder.prototype.createTrafficSign = function (x, z, kind, rotY) {

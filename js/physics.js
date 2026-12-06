@@ -34,7 +34,7 @@
     this.hitCooldown = 0;
   };
 
-  CarPhysics.prototype.step = function (dt, input, staticColliders, dynamicObstacles, onCollide) {
+  CarPhysics.prototype.step = function (dt, input, staticColliders, dynamicObstacles, trafficVehicles, onCollide) {
     var cfg = this.cfg;
     if (this.hitCooldown > 0) this.hitCooldown -= dt;
 
@@ -129,7 +129,7 @@
     var handbrakeSkid = (handbrake && absSpeed > 6) ? 0.65 : 0;
     this.skidIntensity = Math.max(slipRatio, handbrakeSkid);
 
-    this.resolveCollisions(staticColliders, dynamicObstacles, onCollide);
+    this.resolveCollisions(staticColliders, dynamicObstacles, trafficVehicles, onCollide);
 
     this.forwardVel = this.vx * fx + this.vz * fz;
     this.lateralVel = this.vx * rx + this.vz * rz;
@@ -144,7 +144,7 @@
     };
   };
 
-  CarPhysics.prototype.resolveCollisions = function (staticColliders, dynamicObstacles, onCollide) {
+  CarPhysics.prototype.resolveCollisions = function (staticColliders, dynamicObstacles, trafficVehicles, onCollide) {
     var cfg = this.cfg;
     var fx = -Math.sin(this.heading);
     var fz = -Math.cos(this.heading);
@@ -256,6 +256,46 @@
       }
       if (missionBoxes.length > 0) {
         testAABBList(missionBoxes, true);
+      }
+    }
+
+    // Player vs AI Traffic Vehicles
+    if (trafficVehicles && trafficVehicles.length > 0) {
+      for (var t = 0; t < trafficVehicles.length; t++) {
+        var tv = trafficVehicles[t];
+        var tvRad = tv.halfWid ? tv.halfWid * 1.15 : 1.25;
+        for (var c = 0; c < offsets.length; c++) {
+          var cx = this.x + fx * offsets[c];
+          var cz = this.z + fz * offsets[c];
+          var dx = cx - tv.x;
+          var dz = cz - tv.z;
+          var minDist = circleRadius + tvRad;
+          var dSq = dx * dx + dz * dz;
+          if (dSq < minDist * minDist) {
+            var d = Math.sqrt(dSq) || 0.01;
+            var nx = dx / d;
+            var nz = dz / d;
+            var pen = minDist - d;
+            this.x += nx * pen;
+            this.z += nz * pen;
+
+            var vn = this.vx * nx + this.vz * nz;
+            if (vn < 0) {
+              var imp = -vn;
+              this.vx -= 1.3 * vn * nx;
+              this.vz -= 1.3 * vn * nz;
+              this.vx *= 0.85;
+              this.vz *= 0.85;
+              tv.bumpTimer = 1.6;
+              tv.speed = 0;
+              if (imp > 2.5 && this.hitCooldown <= 0) {
+                this.hitCooldown = 0.5;
+                if (onCollide) onCollide('traffic', imp);
+              }
+            }
+            break;
+          }
+        }
       }
     }
   };

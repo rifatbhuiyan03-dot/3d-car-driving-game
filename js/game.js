@@ -1,7 +1,5 @@
 /**
- * Main Game Controller — Performance-Optimized City Driving Simulator
- * Features zero-allocation render loop, GPU disposal, visibility auto-pause,
- * auto graphics quality, PBR reflections, smooth chase camera, and city minimap.
+ * Main Game Controller — Kenney GLB Vehicle Integration, Live City Traffic AI & 8 Game Modes
  */
 (function (global) {
   'use strict';
@@ -12,19 +10,12 @@
     if (!root) return;
     root.traverse(function (obj) {
       if (obj.geometry) obj.geometry.dispose();
-      if (obj.material) {
-        if (Array.isArray(obj.material)) {
-          for (var i = 0; i < obj.material.length; i++) obj.material[i].dispose();
-        } else {
-          obj.material.dispose();
-        }
-      }
     });
   };
 
   function Game() {
     this.save = CFG.StorageManager.load();
-    this.state = 'MENU';
+    this.state = 'LOADING';
     this.cameraMode = 0; // 0: Chase, 1: First-Person Driver, 2: Far
     this.cameraNames = ['Chase', 'Driver', 'Far'];
     this.currentMissionDef = CFG.getMissionById('checkpoint');
@@ -40,6 +31,8 @@
     this.camAccelOffset = 0;
     this.isTabHidden = false;
     this.needsStaticRender = true;
+    this.garageDragging = false;
+    this.garageDragLastX = 0;
 
     this._tmpDesiredPos = new THREE.Vector3();
     this._tmpDesiredLook = new THREE.Vector3();
@@ -48,16 +41,32 @@
 
     this._initAudio();
     this._initScene();
-    this._initCar();
     this._initGaragePreview();
     this._initInput();
     this._bindUI();
-    this._applySettings();
-    this._updateMenuMeta();
 
-    this.showScreen('MENU');
-    this.lastTime = performance.now();
-    this._loop(this.lastTime);
+    var self = this;
+    var loadText = document.getElementById('loading-text');
+    var loadBar = document.getElementById('loading-bar');
+
+    global.CarFactory.preloadAllModels(CFG.CARS, function (done, total) {
+      var pct = Math.round((done / total) * 100);
+      if (loadText) loadText.textContent = 'Loaded ' + done + ' / ' + total + ' 3D vehicles...';
+      if (loadBar) loadBar.style.width = pct + '%';
+    }).then(function () {
+      var loadOverlay = document.getElementById('loading-overlay');
+      if (loadOverlay) loadOverlay.classList.add('hidden');
+
+      self._initCar();
+      var effQ = self._getEffectiveQuality();
+      self.traffic.spawnTraffic(effQ === 'low' ? 6 : (effQ === 'medium' ? 8 : 10));
+      self._applySettings();
+      self._updateMenuMeta();
+      self.showScreen('MENU');
+
+      self.lastTime = performance.now();
+      self._loop(self.lastTime);
+    });
   }
 
   Game.prototype._getEffectiveQuality = function () {
@@ -80,7 +89,7 @@
     });
     this.renderer.outputEncoding = THREE.sRGBEncoding;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = effQ !== 'low';
     this.renderer.shadowMap.type = effQ === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -90,8 +99,7 @@
 
     this._buildEnvironmentMap();
 
-    // Realistic Daylight Sky & Ground Bounce + Sun Shadows
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x384336, 0.56);
+    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x384336, 0.58);
     this.scene.add(this.hemiLight);
 
     var shadowSize = effQ === 'high' ? 2048 : 1024;
@@ -112,13 +120,12 @@
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Restored Realistic City World
     this.world = new global.WorldBuilder(this.scene);
     this.world.build(effQ);
 
+    this.traffic = new global.TrafficManager(this.scene, this.world);
     this.missions = new global.MissionManager(this.scene);
 
-    // Shared particle pool
     this.particleGroup = new THREE.Group();
     this.scene.add(this.particleGroup);
     this._particleGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
@@ -178,17 +185,16 @@
     pmrem.dispose();
   };
 
-  Game.prototype._initCar = function () {
-    var carDef = CFG.getCarById(this.save.selectedCar);
+  Game.prototype._initCar = function (overrideCarId) {
+    var carDef = CFG.getCarById(overrideCarId || this.save.selectedCar);
     var colorId = this.save.carColors[carDef.id] || carDef.defaultColor;
     var colorDef = CFG.getColorById(colorId);
 
     if (this.carVisual && this.carVisual.root) {
       this.scene.remove(this.carVisual.root);
-      global.disposeObject3D(this.carVisual.root);
     }
     this.carDef = carDef;
-    this.carVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex);
+    this.carVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex, false);
     this.carVisual.setHeadlights(this.headlightsEnabled);
     this.scene.add(this.carVisual.root);
 
@@ -212,10 +218,10 @@
       this.garageScene.environment = this.scene.environment;
     }
     this.garageCamera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100);
-    this.garageCamera.position.set(4.6, 2.05, 5.1);
-    this.garageCamera.lookAt(0, 0.62, 0);
+    this.garageCamera.position.set(4.6, 2.25, 5.2);
+    this.garageCamera.lookAt(0, 0.65, 0);
 
-    var gHemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.8);
+    var gHemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.85);
     var gDir = new THREE.DirectionalLight(0xffffff, 1.15);
     gDir.position.set(5, 8, 6);
     var gRim = new THREE.DirectionalLight(0x38bdf8, 0.55);
@@ -229,7 +235,7 @@
     disc.position.y = -0.12;
     var ring = new THREE.Mesh(
       new THREE.RingGeometry(3.02, 3.16, 36),
-      new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.01;
@@ -237,6 +243,30 @@
 
     this.garageCarRoot = null;
     this.garageTurntableAngle = 0.6;
+
+    // Interactive drag-to-rotate inside Garage
+    var self = this;
+    gCanvas.style.cursor = 'grab';
+    gCanvas.addEventListener('pointerdown', function (e) {
+      self.garageDragging = true;
+      self.garageDragLastX = e.clientX;
+      gCanvas.style.cursor = 'grabbing';
+      if (gCanvas.setPointerCapture) {
+        try { gCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    });
+    gCanvas.addEventListener('pointermove', function (e) {
+      if (!self.garageDragging) return;
+      var dx = e.clientX - self.garageDragLastX;
+      self.garageDragLastX = e.clientX;
+      self.garageTurntableAngle += dx * 0.012;
+    });
+    function endDrag() {
+      self.garageDragging = false;
+      gCanvas.style.cursor = 'grab';
+    }
+    gCanvas.addEventListener('pointerup', endDrag);
+    gCanvas.addEventListener('pointercancel', endDrag);
   };
 
   Game.prototype._initInput = function () {
@@ -498,7 +528,7 @@
   Game.prototype.startMission = function (missionId) {
     var m = CFG.getMissionById(missionId);
     this.currentMissionDef = m;
-    this._initCar();
+    this._initCar(m.forcedCar || null);
     this.physics.reset(m.spawn.x, m.spawn.z, m.spawn.heading);
     this._syncCarMesh();
     this._snapChaseCamera();
@@ -510,7 +540,7 @@
     document.getElementById('hud-mission-title').textContent = m.title;
     document.getElementById('hud-cam-label').textContent = this.cameraNames[this.cameraMode];
     this.showScreen('PLAYING');
-    this.showToast(m.title + ' — Go!', 'accent');
+    this.showToast(m.forcedCar ? (m.title + ' — ' + this.carDef.name + '!') : (m.title + ' — Go!'), 'accent');
   };
 
   Game.prototype.startNextMission = function () {
@@ -533,6 +563,7 @@
 
   Game.prototype.exitToMenu = function () {
     this.missions.clear();
+    this._initCar();
     this.physics.reset(0, -20, 0);
     this._syncCarMesh();
     this.showScreen('MENU');
@@ -541,7 +572,7 @@
   Game.prototype.resetCarPosition = function () {
     if (!this.currentMissionDef) return;
     var s = this.currentMissionDef.spawn;
-    if ((this.currentMissionDef.id === 'checkpoint' || this.currentMissionDef.id === 'time_trial') &&
+    if ((this.currentMissionDef.id === 'checkpoint' || this.currentMissionDef.id === 'racing') &&
       this.missions.checkpointIndex > 0) {
       var prevCp = this.missions.checkpoints[this.missions.checkpointIndex - 1];
       var nextCp = this.missions.checkpoints[this.missions.checkpointIndex];
@@ -649,13 +680,13 @@
 
     if (this.garageCarRoot) {
       this.garageScene.remove(this.garageCarRoot);
-      global.disposeObject3D(this.garageCarRoot);
     }
-    this.garageCarVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex);
+    this.garageCarVisual = global.CarFactory.createCarMesh(carDef, colorDef.hex, true);
     this.garageCarRoot = this.garageCarVisual.root;
     this.garageCarRoot.rotation.y = this.garageTurntableAngle;
     this.garageScene.add(this.garageCarRoot);
 
+    document.getElementById('garage-car-index').textContent = (this.garageCarIndex + 1) + ' / ' + CFG.CARS.length;
     document.getElementById('garage-car-name').textContent = carDef.name;
     document.getElementById('garage-car-cat').textContent = carDef.category;
     document.getElementById('garage-car-desc').textContent = carDef.description;
@@ -664,27 +695,38 @@
     document.getElementById('stat-accel').style.width = carDef.stats.accel + '%';
     document.getElementById('stat-handling').style.width = carDef.stats.handling + '%';
 
+    // Show color options only where appropriate (customizable paint models, not Police/Ambulance/Fire/Taxi)
+    var paintWrap = document.getElementById('garage-paint-wrap');
+    var liveryNote = document.getElementById('garage-livery-note');
     var swatchWrap = document.getElementById('garage-swatches');
     swatchWrap.innerHTML = '';
-    var self = this;
-    CFG.PAINT_COLORS.forEach(function (col) {
-      var sw = document.createElement('button');
-      sw.className = 'swatch-btn' + (col.id === colorId ? ' selected' : '');
-      sw.style.backgroundColor = col.css;
-      sw.title = col.name;
-      sw.addEventListener('click', function () {
-        global.SoundEngine.init();
-        global.SoundEngine.playClick();
-        self.save.carColors[carDef.id] = col.id;
-        CFG.StorageManager.save(self.save);
-        self.garageCarVisual.setColor(col.hex);
-        if (self.save.selectedCar === carDef.id) {
-          self._initCar();
-        }
-        self._refreshGarageView();
+
+    if (carDef.allowCustomColor) {
+      paintWrap.classList.remove('hidden');
+      liveryNote.classList.add('hidden');
+      var self = this;
+      CFG.PAINT_COLORS.forEach(function (col) {
+        var sw = document.createElement('button');
+        sw.className = 'swatch-btn' + (col.id === colorId ? ' selected' : '');
+        sw.style.backgroundColor = col.css;
+        sw.title = col.name;
+        sw.addEventListener('click', function () {
+          global.SoundEngine.init();
+          global.SoundEngine.playClick();
+          self.save.carColors[carDef.id] = col.id;
+          CFG.StorageManager.save(self.save);
+          self.garageCarVisual.setColor(col.hex);
+          if (self.save.selectedCar === carDef.id) {
+            self._initCar();
+          }
+          self._refreshGarageView();
+        });
+        swatchWrap.appendChild(sw);
       });
-      swatchWrap.appendChild(sw);
-    });
+    } else {
+      paintWrap.classList.add('hidden');
+      liveryNote.classList.remove('hidden');
+    }
 
     var actionBtn = document.getElementById('btn-garage-action');
     actionBtn.className = 'btn btn-lg';
@@ -693,11 +735,11 @@
       actionBtn.classList.add('btn-success');
       actionBtn.disabled = true;
     } else if (isUnlocked) {
-      actionBtn.textContent = 'Select Car';
+      actionBtn.textContent = 'Select Vehicle';
       actionBtn.classList.add('btn-primary');
       actionBtn.disabled = false;
     } else {
-      actionBtn.textContent = 'Unlock Car (🪙 ' + carDef.price + ')';
+      actionBtn.textContent = 'Unlock Vehicle (🪙 ' + carDef.price + ')';
       actionBtn.classList.add(this.save.coins >= carDef.price ? 'btn-accent' : 'btn-locked');
       actionBtn.disabled = false;
     }
@@ -780,7 +822,7 @@
     this.camHeading = this.physics.heading;
     var fx = -Math.sin(this.camHeading);
     var fz = -Math.cos(this.camHeading);
-    this.camPosCurrent.set(this.physics.x - fx * 7.6, 3.05, this.physics.z - fz * 7.6);
+    this.camPosCurrent.set(this.physics.x - fx * 7.6, 3.15, this.physics.z - fz * 7.6);
     this.camLookCurrent.set(this.physics.x + fx * 7.0, 1.05, this.physics.z + fz * 7.0);
     this.camera.position.copy(this.camPosCurrent);
     this.camera.lookAt(this.camLookCurrent);
@@ -808,8 +850,8 @@
     var targetPull = inputState.forward ? 0.55 : (inputState.backward ? -0.35 : 0);
     this.camAccelOffset += (targetPull - this.camAccelOffset) * Math.min(1, 5.5 * dt);
 
-    var distBack = (this.cameraMode === 2 ? 11.8 : 7.5) + this.camAccelOffset;
-    var heightUp = this.cameraMode === 2 ? 5.6 : 3.0;
+    var distBack = (this.cameraMode === 2 ? 12.0 : 7.6) + this.camAccelOffset;
+    var heightUp = this.cameraMode === 2 ? 5.8 : 3.1;
     var lookAhead = this.cameraMode === 2 ? 5.5 : 7.2;
     var lookY = this.cameraMode === 2 ? 1.15 : 1.05;
 
@@ -929,6 +971,24 @@
       ctx.fillRect(toMapX(bd.x - bd.w * 0.5), toMapY(bd.z - bd.d * 0.5), bd.w * scale, bd.d * scale);
     }
 
+    // AI traffic vehicles on minimap
+    ctx.fillStyle = '#94a3b8';
+    for (var tv = 0; tv < this.traffic.vehicles.length; tv++) {
+      var v = this.traffic.vehicles[tv];
+      ctx.fillRect(toMapX(v.x) - 1.5, toMapY(v.z) - 1.5, 3, 3);
+    }
+
+    // Racing rivals on minimap
+    if (this.missions.racers.length > 0) {
+      ctx.fillStyle = '#f97316';
+      for (var rv = 0; rv < this.missions.racers.length; rv++) {
+        var r = this.missions.racers[rv];
+        ctx.beginPath();
+        ctx.arc(toMapX(r.x), toMapY(r.z), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     ctx.fillStyle = '#facc15';
     for (var c = 0; c < this.missions.coins.length; c++) {
       var coin = this.missions.coins[c];
@@ -940,7 +1000,7 @@
     }
 
     if (target) {
-      ctx.fillStyle = '#22c55e';
+      ctx.fillStyle = this.currentMissionDef && this.currentMissionDef.id === 'police_chase' ? '#ef4444' : '#22c55e';
       ctx.beginPath();
       ctx.arc(toMapX(target.x), toMapY(target.z), 5, 0, Math.PI * 2);
       ctx.fill();
@@ -1019,17 +1079,20 @@
     }
 
     if (this.state === 'PLAYING') {
+      this.traffic.update(dt, this.physics);
+
       var inputState = this.input.getState();
       var stepRes = this.physics.step(
         dt,
         inputState,
         this.world.staticColliders,
         this.missions.dynamicObstacles,
+        this.traffic.getDynamicObstaclesForPhysics(),
         function (tag, impactSpeed) {
           global.SoundEngine.playCollision(Math.min(1, impactSpeed / 18));
           var hitState = self.missions.registerCollision(tag);
           if (hitState === 'max_collisions') {
-            self._finishMission({ status: 'failed', reason: 'Too many obstacle collisions!' });
+            self._finishMission({ status: 'failed', reason: 'Too many collisions!' });
           } else {
             self.showToast('Collision! (' + self.missions.collisions + ' hits)', 'warn');
           }
@@ -1082,7 +1145,8 @@
             }
           } else if (evt === 'checkpoint') {
             global.SoundEngine.playCheckpoint();
-            self.showToast('Checkpoint ' + payload.index + ' / ' + payload.total + '!', 'accent');
+            var msg = payload.label || ('Checkpoint ' + payload.index + ' / ' + payload.total + '!');
+            self.showToast(msg, 'accent');
           }
         });
         if (outcome) this._finishMission(outcome);
@@ -1094,7 +1158,9 @@
       this._updateHUD(stepRes.speedKmh);
       this.renderer.render(this.scene, this.camera);
     } else if (this.state === 'GARAGE') {
-      this.garageTurntableAngle += dt * 0.65;
+      if (!this.garageDragging) {
+        this.garageTurntableAngle += dt * 0.60;
+      }
       if (this.garageCarRoot) {
         this.garageCarRoot.rotation.y = this.garageTurntableAngle;
       }
@@ -1105,10 +1171,11 @@
         this.needsStaticRender = false;
       }
     } else {
+      this.traffic.update(dt, null);
       this.menuOrbitAngle += dt * 0.22;
-      var cx = this.physics.x + Math.sin(this.menuOrbitAngle) * 9.5;
-      var cz = this.physics.z + Math.cos(this.menuOrbitAngle) * 9.5;
-      this.camera.position.set(cx, 3.6, cz);
+      var cx = this.physics.x + Math.sin(this.menuOrbitAngle) * 8.8;
+      var cz = this.physics.z + Math.cos(this.menuOrbitAngle) * 8.8;
+      this.camera.position.set(cx, 3.4, cz);
       this.camera.lookAt(this.physics.x, 1.0, this.physics.z);
       this._updateShadows();
       this.renderer.render(this.scene, this.camera);

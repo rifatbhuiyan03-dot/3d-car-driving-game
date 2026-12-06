@@ -11,23 +11,35 @@
   <!-- Fullscreen 3D Viewport -->
   <canvas id="game-canvas"></canvas>
 
+  <!-- Loading Overlay during GLB Preload -->
+  <div id="loading-overlay" class="overlay-screen">
+    <div class="glass-panel narrow-panel" style="padding:24px; text-align:center;">
+      <span class="pill-tag">INITIALIZING 3D ASSETS</span>
+      <h2 style="margin-bottom:8px;">Loading City &amp; Vehicles</h2>
+      <p id="loading-text" class="muted">Loading 3D models...</p>
+      <div class="bar-track" style="margin-top:14px;">
+        <div id="loading-bar" class="bar-fill" style="width:10%;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- MAIN MENU -->
-  <section id="screen-menu" class="overlay-screen">
+  <section id="screen-menu" class="overlay-screen hidden">
     <div class="menu-shell glass-panel">
       <div class="menu-header">
         <div>
-          <span class="pill-tag">3D DRIVING SIMULATOR</span>
-          <h1 class="game-title">APEX DRIVE <span>M4</span></h1>
-          <p class="game-subtitle">Realistic city driving, precision challenges &amp; free roam</p>
+          <span class="pill-tag">3D CITY DRIVING SIMULATOR</span>
+          <h1 class="game-title">APEX DRIVE <span>3D</span></h1>
+          <p class="game-subtitle">Low-poly 3D city driving, live traffic, 15 vehicles &amp; 8 game modes</p>
         </div>
         <div class="menu-badges">
           <div class="stat-pill">
             <span class="coin-dot">🪙</span>
-            <span class="bank-coins-val">80</span>
+            <span class="bank-coins-val">120</span>
           </div>
           <div class="stat-pill">
             <span>🚗</span>
-            <span id="menu-current-car">BMW M4 Competition</span>
+            <span id="menu-current-car">Blue Sports Car</span>
           </div>
         </div>
       </div>
@@ -89,8 +101,11 @@
         </div>
 
         <div class="garage-info">
-          <span id="garage-car-cat" class="pill-tag">Sport Coupe</span>
-          <h3 id="garage-car-name">Apex GT</h3>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span id="garage-car-cat" class="pill-tag" style="margin-bottom:0;">Sports Car</span>
+            <span id="garage-car-index" class="muted" style="font-weight:700;">1 / 15</span>
+          </div>
+          <h3 id="garage-car-name">Blue Sports Car</h3>
           <p id="garage-car-desc" class="muted"></p>
 
           <div class="stats-block">
@@ -108,10 +123,11 @@
             </div>
           </div>
 
-          <div class="paint-block">
+          <div id="garage-paint-wrap" class="paint-block">
             <label>Paint Finish</label>
             <div id="garage-swatches" class="swatch-grid"></div>
           </div>
+          <div id="garage-livery-note" class="muted hidden" style="font-size:0.82rem;">Official factory livery finish</div>
 
           <button id="btn-garage-action" class="btn btn-primary btn-lg">Select Car</button>
         </div>
@@ -340,13 +356,15 @@
     </div>
   </section>
 
-  <!-- Scripts (Classic UMD loading so both file:// and http:// work reliably) -->
+  <!-- Scripts (Classic UMD loading) -->
   <script src="vendor/three.min.js"></script>
+  <script src="vendor/GLTFLoader.js"></script>
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/textures.js"></script>
   <script src="js/carBuilder.js"></script>
   <script src="js/world.js"></script>
+  <script src="js/traffic.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/input.js"></script>
   <script src="js/missions.js"></script>

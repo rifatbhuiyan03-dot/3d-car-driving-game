@@ -1,137 +1,333 @@
 /**
- * Game Configuration — Restored City Map Missions, BMW M4 Fleet & Auto-Quality Settings
+ * Game Configuration — 15 Kenney CC0 Low-Poly Vehicles, 8 City Game Modes & Settings
  */
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'apex_drive_city_save_v3';
+  var STORAGE_KEY = 'apex_drive_lowpoly_city_v4';
 
   var PAINT_COLORS = [
-    { id: 'brg', name: 'British Racing Green', hex: 0x0b4f35, css: '#0b4f35' },
-    { id: 'isle_green', name: 'Isle of Man Green', hex: 0x116b4b, css: '#116b4b' },
-    { id: 'crimson', name: 'Toronto Red', hex: 0xc81d25, css: '#c81d25' },
-    { id: 'electric', name: 'Portimao Blue', hex: 0x1d4ed8, css: '#1d4ed8' },
-    { id: 'solar', name: 'Sao Paulo Yellow', hex: 0xd97706, css: '#d97706' },
-    { id: 'violet', name: 'Twilight Purple', hex: 0x6d28d9, css: '#6d28d9' },
-    { id: 'pearl', name: 'Alpine White', hex: 0xf1f5f9, css: '#f1f5f9' },
-    { id: 'obsidian', name: 'Sapphire Black', hex: 0x181b20, css: '#181b20' }
+    { id: 'blue', name: 'Cobalt Blue', hex: 0x2563eb, css: '#2563eb' },
+    { id: 'red', name: 'Crimson Red', hex: 0xdc2626, css: '#dc2626' },
+    { id: 'white', name: 'Pearl White', hex: 0xf1f5f9, css: '#f1f5f9' },
+    { id: 'black', name: 'Obsidian Black', hex: 0x1e242b, css: '#1e242b' },
+    { id: 'green', name: 'Forest Green', hex: 0x16a34a, css: '#16a34a' },
+    { id: 'yellow', name: 'Taxi Yellow', hex: 0xf59e0b, css: '#f59e0b' },
+    { id: 'brown', name: 'Chestnut Brown', hex: 0x7c4a2d, css: '#7c4a2d' },
+    { id: 'orange', name: 'Sunset Orange', hex: 0xea580c, css: '#ea580c' }
   ];
 
+  // All 15 requested vehicles matching Kenney Car Kit (CC0 1.0) GLB models
   var CARS = [
     {
-      id: 'bmw_m4',
-      name: 'BMW M4 Competition',
-      category: 'M Performance Sports Sedan',
-      description: '4-door M Competition sports sedan in metallic British Racing Green with twin-kidney grille, carbon roof & forged M wheels.',
+      id: 'blue_sports',
+      name: 'Blue Sports Car',
+      category: 'Sports Car',
+      glb: 'models/cars/sports-car.glb',
+      scale: 1.88,
+      swatch: [6, 1],
+      defaultColor: 'blue',
+      allowCustomColor: true,
       price: 0,
-      defaultColor: 'brg',
-      stats: { speed: 90, accel: 88, handling: 91 },
-      physics: {
-        maxSpeed: 42,
-        reverseSpeed: 15,
-        accel: 24,
-        brakeForce: 37,
-        handbrakeDrag: 2.3,
-        turnSpeed: 2.65,
-        grip: 8.2,
-        driftGrip: 2.9,
-        mass: 1.0,
-        halfWidth: 1.04,
-        halfLength: 2.32
-      },
-      dimensions: { width: 2.04, height: 1.38, length: 4.68, wheelRadius: 0.36, wheelWidth: 0.27 }
+      description: 'Sleek rear-wing low-poly sports coupe tuned for high-speed corners and agile drifting.',
+      stats: { speed: 92, accel: 90, handling: 92 },
+      physics: { maxSpeed: 43, reverseSpeed: 15, accel: 26, brakeForce: 38, handbrakeDrag: 2.3, turnSpeed: 2.85, grip: 8.6, driftGrip: 2.9, halfWidth: 0.98, halfLength: 2.05 }
     },
     {
-      id: 'urban_hatch',
-      name: 'Urban RS Hatch',
-      category: 'Compact Rally',
-      description: 'Agile city hatchback with tight turning radius. Ideal for Parking and Obstacle courses.',
-      price: 60,
-      defaultColor: 'electric',
-      stats: { speed: 76, accel: 86, handling: 96 },
-      physics: {
-        maxSpeed: 36,
-        reverseSpeed: 15,
-        accel: 25,
-        brakeForce: 38,
-        handbrakeDrag: 2.6,
-        turnSpeed: 3.15,
-        grip: 9.2,
-        driftGrip: 3.5,
-        mass: 0.86,
-        halfWidth: 0.96,
-        halfLength: 1.98
-      },
-      dimensions: { width: 1.90, height: 1.42, length: 3.98, wheelRadius: 0.34, wheelWidth: 0.25 }
+      id: 'red_sports',
+      name: 'Red Sports Car',
+      category: 'Sports Car',
+      glb: 'models/cars/sports-car.glb',
+      scale: 1.88,
+      swatch: [6, 1],
+      defaultColor: 'red',
+      allowCustomColor: true,
+      price: 40,
+      description: 'Classic crimson red track coupe with crisp throttle response and tight cornering grip.',
+      stats: { speed: 93, accel: 91, handling: 91 },
+      physics: { maxSpeed: 44, reverseSpeed: 15, accel: 27, brakeForce: 39, handbrakeDrag: 2.3, turnSpeed: 2.85, grip: 8.5, driftGrip: 2.9, halfWidth: 0.98, halfLength: 2.05 }
     },
     {
-      id: 'titan_suv',
-      name: 'Titan X5 SUV',
-      category: 'Heavy Cruiser',
-      description: 'Sturdy luxury city SUV with commanding visibility and balanced torque.',
-      price: 120,
-      defaultColor: 'obsidian',
-      stats: { speed: 79, accel: 78, handling: 75 },
-      physics: {
-        maxSpeed: 38,
-        reverseSpeed: 13,
-        accel: 22,
-        brakeForce: 33,
-        handbrakeDrag: 2.0,
-        turnSpeed: 2.30,
-        grip: 7.4,
-        driftGrip: 2.7,
-        mass: 1.32,
-        halfWidth: 1.12,
-        halfLength: 2.40
-      },
-      dimensions: { width: 2.18, height: 1.70, length: 4.76, wheelRadius: 0.42, wheelWidth: 0.30 }
+      id: 'white_stripe_sports',
+      name: 'White Striped Sports Car',
+      category: 'Track Edition',
+      glb: 'models/cars/sports-car.glb',
+      scale: 1.90,
+      swatch: [6, 1],
+      defaultColor: 'white',
+      racingStripes: true,
+      allowCustomColor: true,
+      price: 150,
+      description: 'Lightweight white racing-stripe edition engineered for Racing Challenges and top speeds.',
+      stats: { speed: 97, accel: 95, handling: 93 },
+      physics: { maxSpeed: 47, reverseSpeed: 16, accel: 29, brakeForce: 42, handbrakeDrag: 2.4, turnSpeed: 2.95, grip: 8.8, driftGrip: 2.8, halfWidth: 0.98, halfLength: 2.05 }
     },
     {
-      id: 'hyperion_v12',
-      name: 'Hyperion GT-R',
-      category: 'Track Supercar',
-      description: 'Aero-sculpted carbon wing track coupe built for blistering top speeds and Time Trials.',
-      price: 220,
-      defaultColor: 'crimson',
-      stats: { speed: 98, accel: 95, handling: 89 },
-      physics: {
-        maxSpeed: 48,
-        reverseSpeed: 16,
-        accel: 29,
-        brakeForce: 43,
-        handbrakeDrag: 2.5,
-        turnSpeed: 2.80,
-        grip: 8.5,
-        driftGrip: 2.6,
-        mass: 0.95,
-        halfWidth: 1.06,
-        halfLength: 2.34
-      },
-      dimensions: { width: 2.10, height: 1.18, length: 4.64, wheelRadius: 0.37, wheelWidth: 0.28 }
+      id: 'police_car',
+      name: 'Police Cruiser',
+      category: 'Emergency / Interceptor',
+      glb: 'models/cars/police-car.glb',
+      scale: 1.90,
+      swatch: null, // preserve authentic black & white livery + lightbar
+      defaultColor: 'black',
+      allowCustomColor: false,
+      price: 50,
+      description: 'Black-and-white city patrol interceptor equipped with roof lightbar and high-torque pursuit tuning.',
+      stats: { speed: 91, accel: 89, handling: 88 },
+      physics: { maxSpeed: 43, reverseSpeed: 15, accel: 26, brakeForce: 40, handbrakeDrag: 2.4, turnSpeed: 2.75, grip: 8.6, driftGrip: 3.0, halfWidth: 1.00, halfLength: 2.22 }
+    },
+    {
+      id: 'taxi',
+      name: 'Yellow City Taxi',
+      category: 'Commercial Sedan',
+      glb: 'models/cars/taxi.glb',
+      scale: 1.88,
+      swatch: null, // preserve authentic yellow taxi livery + roof sign
+      defaultColor: 'yellow',
+      allowCustomColor: false,
+      price: 45,
+      description: 'Iconic yellow city cab with roof sign and smooth urban suspension for Taxi Missions.',
+      stats: { speed: 78, accel: 80, handling: 86 },
+      physics: { maxSpeed: 37, reverseSpeed: 14, accel: 22, brakeForce: 35, handbrakeDrag: 2.2, turnSpeed: 2.70, grip: 8.2, driftGrip: 3.2, halfWidth: 0.98, halfLength: 2.15 }
+    },
+    {
+      id: 'white_sedan',
+      name: 'White Sedan',
+      category: 'City Sedan',
+      glb: 'models/cars/sedan.glb',
+      scale: 1.88,
+      swatch: [6, 1],
+      defaultColor: 'white',
+      allowCustomColor: true,
+      price: 0,
+      description: 'Clean white everyday 4-door city sedan with balanced acceleration and predictable steering.',
+      stats: { speed: 77, accel: 78, handling: 84 },
+      physics: { maxSpeed: 36, reverseSpeed: 14, accel: 21, brakeForce: 34, handbrakeDrag: 2.1, turnSpeed: 2.60, grip: 8.0, driftGrip: 3.1, halfWidth: 0.96, halfLength: 2.02 }
+    },
+    {
+      id: 'black_sedan',
+      name: 'Black Sedan',
+      category: 'Executive Sedan',
+      glb: 'models/cars/sedan.glb',
+      scale: 1.88,
+      swatch: [6, 1],
+      defaultColor: 'black',
+      allowCustomColor: true,
+      price: 55,
+      description: 'Sleek obsidian black sedan with refined highway cruising stability.',
+      stats: { speed: 80, accel: 80, handling: 85 },
+      physics: { maxSpeed: 38, reverseSpeed: 14, accel: 22, brakeForce: 35, handbrakeDrag: 2.1, turnSpeed: 2.65, grip: 8.2, driftGrip: 3.1, halfWidth: 0.96, halfLength: 2.02 }
+    },
+    {
+      id: 'green_pickup',
+      name: 'Green Pickup Truck',
+      category: 'Utility Pickup',
+      glb: 'models/cars/pickup.glb',
+      scale: 1.92,
+      swatch: [3, 1],
+      defaultColor: 'green',
+      allowCustomColor: true,
+      price: 65,
+      description: 'Rugged forest-green utility pickup with strong low-end torque and sturdy frame.',
+      stats: { speed: 74, accel: 76, handling: 76 },
+      physics: { maxSpeed: 35, reverseSpeed: 13, accel: 21, brakeForce: 32, handbrakeDrag: 2.0, turnSpeed: 2.30, grip: 7.4, driftGrip: 2.8, halfWidth: 1.02, halfLength: 2.25 }
+    },
+    {
+      id: 'blue_pickup',
+      name: 'Blue Pickup Truck',
+      category: 'Sport Pickup',
+      glb: 'models/cars/pickup.glb',
+      scale: 1.92,
+      swatch: [3, 1],
+      defaultColor: 'blue',
+      allowCustomColor: true,
+      price: 75,
+      description: 'Cobalt-blue workhorse pickup built for city hauling and confident cornering.',
+      stats: { speed: 76, accel: 78, handling: 77 },
+      physics: { maxSpeed: 36, reverseSpeed: 13, accel: 22, brakeForce: 33, handbrakeDrag: 2.0, turnSpeed: 2.35, grip: 7.5, driftGrip: 2.8, halfWidth: 1.02, halfLength: 2.25 }
+    },
+    {
+      id: 'black_suv',
+      name: 'Black SUV',
+      category: 'Urban SUV',
+      glb: 'models/cars/suv.glb',
+      scale: 1.92,
+      swatch: [4, 1],
+      defaultColor: 'black',
+      allowCustomColor: true,
+      price: 90,
+      description: 'Full-size obsidian black SUV offering high seating posture and smooth cruise control.',
+      stats: { speed: 78, accel: 75, handling: 74 },
+      physics: { maxSpeed: 37, reverseSpeed: 13, accel: 20, brakeForce: 32, handbrakeDrag: 2.0, turnSpeed: 2.20, grip: 7.5, driftGrip: 2.7, halfWidth: 1.04, halfLength: 2.18 }
+    },
+    {
+      id: 'brown_suv',
+      name: 'Brown SUV',
+      category: 'Touring SUV',
+      glb: 'models/cars/suv.glb',
+      scale: 1.92,
+      swatch: [4, 1],
+      defaultColor: 'brown',
+      allowCustomColor: true,
+      price: 95,
+      description: 'Chestnut-brown all-purpose SUV with comfortable suspension and steady road grip.',
+      stats: { speed: 77, accel: 76, handling: 75 },
+      physics: { maxSpeed: 37, reverseSpeed: 13, accel: 20, brakeForce: 32, handbrakeDrag: 2.0, turnSpeed: 2.22, grip: 7.6, driftGrip: 2.7, halfWidth: 1.04, halfLength: 2.18 }
+    },
+    {
+      id: 'yellow_delivery',
+      name: 'Yellow Delivery Truck',
+      category: 'Cargo / Delivery',
+      glb: 'models/cars/delivery-truck.glb',
+      scale: 1.96,
+      swatch: [3, 1],
+      defaultColor: 'yellow',
+      allowCustomColor: true,
+      price: 70,
+      description: 'High-capacity yellow box delivery truck built for City Delivery Missions.',
+      stats: { speed: 68, accel: 68, handling: 66 },
+      physics: { maxSpeed: 32, reverseSpeed: 12, accel: 17, brakeForce: 29, handbrakeDrag: 1.8, turnSpeed: 1.95, grip: 6.8, driftGrip: 2.4, halfWidth: 1.08, halfLength: 2.48 }
+    },
+    {
+      id: 'blue_bus',
+      name: 'Blue City Bus',
+      category: 'Public Transit',
+      glb: 'models/cars/bus.glb',
+      scale: 2.05,
+      scaleZ: 1.28, // bus-length proportion
+      swatch: [7, 1],
+      defaultColor: 'blue',
+      allowCustomColor: true,
+      price: 110,
+      description: 'Long-wheelbase blue city transit bus with wide turning radius and heavy momentum.',
+      stats: { speed: 64, accel: 60, handling: 60 },
+      physics: { maxSpeed: 30, reverseSpeed: 11, accel: 15, brakeForce: 27, handbrakeDrag: 1.7, turnSpeed: 1.75, grip: 6.6, driftGrip: 2.2, halfWidth: 1.08, halfLength: 2.65 }
+    },
+    {
+      id: 'ambulance',
+      name: 'White Ambulance',
+      category: 'Emergency Medical',
+      glb: 'models/cars/ambulance.glb',
+      scale: 1.96,
+      swatch: null, // preserve authentic white/red emergency markings
+      defaultColor: 'white',
+      allowCustomColor: false,
+      price: 130,
+      description: 'Emergency rescue ambulance with roof beacons and responsive heavy-chassis suspension.',
+      stats: { speed: 76, accel: 74, handling: 72 },
+      physics: { maxSpeed: 36, reverseSpeed: 13, accel: 20, brakeForce: 33, handbrakeDrag: 2.0, turnSpeed: 2.15, grip: 7.4, driftGrip: 2.7, halfWidth: 1.06, halfLength: 2.46 }
+    },
+    {
+      id: 'fire_truck',
+      name: 'Red Fire Truck',
+      category: 'Heavy Emergency',
+      glb: 'models/cars/fire-truck.glb',
+      scale: 2.02,
+      swatch: null, // preserve authentic red fire engine livery
+      defaultColor: 'red',
+      allowCustomColor: false,
+      price: 180,
+      description: 'Heavy-duty red fire engine with massive road presence, long wheelbase, and high momentum.',
+      stats: { speed: 70, accel: 66, handling: 62 },
+      physics: { maxSpeed: 33, reverseSpeed: 12, accel: 17, brakeForce: 30, handbrakeDrag: 1.8, turnSpeed: 1.85, grip: 6.8, driftGrip: 2.4, halfWidth: 1.12, halfLength: 2.55 }
     }
   ];
 
-  // Restored Exact Original 6 City Missions & Coordinates
+  // All 8 Requested Game Modes on the Original City Grid
   var MISSIONS = [
     {
       id: 'free_drive',
       title: 'Free Drive',
-      subtitle: 'Open City Exploration',
+      subtitle: 'Open City Roam',
       difficulty: 'Relaxed',
-      description: 'Roam the city freely, practice drifts, test camera angles, and collect respawning bonus coins.',
+      description: 'Explore the city freely with any selected vehicle, weave through live traffic, and collect respawning coins.',
       timeLimit: 0,
       rewardCoins: 0,
       spawn: { x: 0, z: -20, heading: 0 }
     },
     {
+      id: 'police_chase',
+      title: 'Police Chase',
+      subtitle: 'Intercept Suspect',
+      difficulty: 'Hard',
+      description: 'Drive the Police Cruiser and pursue the fleeing sports car across city streets. Catch up close to bust them!',
+      timeLimit: 85,
+      rewardCoins: 95,
+      forcedCar: 'police_car',
+      spawn: { x: 0, z: 40, heading: 0 },
+      suspectSpawn: { x: 0, z: -10, heading: 0 }
+    },
+    {
+      id: 'delivery',
+      title: 'Delivery Mission',
+      subtitle: 'Express City Cargo',
+      difficulty: 'Medium',
+      description: 'Pilot the Yellow Delivery Truck to 4 commercial drop-off zones around the city before the deadline.',
+      timeLimit: 95,
+      rewardCoins: 80,
+      forcedCar: 'yellow_delivery',
+      spawn: { x: -120, z: 120, heading: -Math.PI / 2 },
+      stops: [
+        { x: -120, z: 0 },
+        { x: 0, z: -120 },
+        { x: 120, z: 0 },
+        { x: 60, z: 60 }
+      ]
+    },
+    {
+      id: 'taxi_mission',
+      title: 'Taxi Mission',
+      subtitle: 'Passenger Pickup & Drop',
+      difficulty: 'Easy',
+      description: 'Drive the Yellow City Taxi to pick up 3 passengers and deliver each safely to their marked destination.',
+      timeLimit: 100,
+      rewardCoins: 75,
+      forcedCar: 'taxi',
+      spawn: { x: 0, z: 20, heading: 0 },
+      fares: [
+        { pickup: { x: 0, z: -70 }, dropoff: { x: 120, z: -120 } },
+        { pickup: { x: 120, z: -30 }, dropoff: { x: -120, z: 0 } },
+        { pickup: { x: -120, z: 75 }, dropoff: { x: 60, z: 60 } }
+      ]
+    },
+    {
+      id: 'racing',
+      title: 'Racing Challenge',
+      subtitle: 'City Circuit vs AI',
+      difficulty: 'Hard',
+      description: 'Battle 2 AI-controlled sports cars around a 6-checkpoint downtown circuit and cross the finish first!',
+      timeLimit: 90,
+      rewardCoins: 110,
+      spawn: { x: -120, z: 30, heading: 0 },
+      checkpoints: [
+        { x: -120, z: -120 },
+        { x: 0, z: -120 },
+        { x: 120, z: -120 },
+        { x: 120, z: 0 },
+        { x: 0, z: 0 },
+        { x: -120, z: 0 }
+      ]
+    },
+    {
+      id: 'parking',
+      title: 'Parking Challenge',
+      subtitle: 'Precision Bay Park',
+      difficulty: 'Medium',
+      description: 'Park your selected vehicle cleanly inside the marked Parking Plaza bay while avoiding cones and barriers.',
+      timeLimit: 80,
+      rewardCoins: 70,
+      maxCollisions: 5,
+      spawn: { x: 0, z: 58, heading: -Math.PI / 2 },
+      parkingBay: { x: 78, z: 62, width: 4.6, length: 7.8, heading: Math.PI / 2 }
+    },
+    {
       id: 'checkpoint',
       title: 'Checkpoint Challenge',
-      subtitle: 'Sequential City Run',
+      subtitle: 'Timed City Run',
       difficulty: 'Medium',
-      description: 'Pass through all 8 glowing checkpoints in exact order across Downtown and Park Boulevard before time runs out.',
+      description: 'Reach all 8 glowing checkpoints in exact order across Downtown and Park Boulevard before time runs out.',
       timeLimit: 95,
-      rewardCoins: 60,
+      rewardCoins: 65,
       spawn: { x: 0, z: 10, heading: 0 },
       checkpoints: [
         { x: 0, z: -45 },
@@ -145,32 +341,14 @@
       ]
     },
     {
-      id: 'parking',
-      title: 'Parking Challenge',
-      subtitle: 'Precision Bay Park',
-      difficulty: 'Medium',
-      description: 'Navigate into the Parking Plaza, avoid cones and barriers, and park cleanly inside the glowing bay.',
-      timeLimit: 80,
-      rewardCoins: 70,
-      maxCollisions: 5,
-      spawn: { x: 0, z: 58, heading: -Math.PI / 2 },
-      parkingBay: {
-        x: 78,
-        z: 62,
-        width: 4.4,
-        length: 7.4,
-        heading: Math.PI / 2
-      }
-    },
-    {
       id: 'coins',
       title: 'Coin Collection',
       subtitle: 'City Treasure Hunt',
       difficulty: 'Easy',
-      description: 'Collect at least 15 golden coins scattered through the city avenues and plazas before the clock hits zero.',
+      description: 'Collect at least 15 golden coins scattered around the city avenues and plazas before the timer expires.',
       timeLimit: 95,
       targetCoins: 15,
-      rewardCoins: 50,
+      rewardCoins: 55,
       spawn: { x: -120, z: 0, heading: -Math.PI / 2 },
       coinSpots: [
         { x: -90, z: 0 }, { x: -55, z: 0 }, { x: -20, z: 0 },
@@ -181,35 +359,6 @@
         { x: 60, z: 45 }, { x: 60, z: 75 }, { x: 0, z: 70 },
         { x: -60, z: 120 }, { x: 60, z: 120 }
       ]
-    },
-    {
-      id: 'obstacle',
-      title: 'Obstacle Challenge',
-      subtitle: 'Proving Ground Slalom',
-      difficulty: 'Hard',
-      description: 'Thread through barriers and traffic cone chicanes on the Southern Proving Course. Max 5 collisions allowed!',
-      timeLimit: 80,
-      maxCollisions: 5,
-      rewardCoins: 85,
-      spawn: { x: -120, z: 120, heading: -Math.PI / 2 },
-      finishGate: { x: 120, z: 120, radius: 7 }
-    },
-    {
-      id: 'time_trial',
-      title: 'Time Trial',
-      subtitle: 'Grand City Sprint',
-      difficulty: 'Hard',
-      description: 'Floor it across the city perimeter loop to reach the Finish Arch before the timer expires.',
-      timeLimit: 62,
-      rewardCoins: 100,
-      spawn: { x: -200, z: 110, heading: 0 },
-      waypoints: [
-        { x: -200, z: -120 },
-        { x: -60, z: -200 },
-        { x: 140, z: -200 },
-        { x: 200, z: -40 }
-      ],
-      finishGate: { x: 200, z: 110, radius: 8 }
     }
   ];
 
@@ -222,15 +371,10 @@
   }
 
   var DEFAULT_SAVE = {
-    coins: 80,
-    unlockedCars: ['bmw_m4'],
-    selectedCar: 'bmw_m4',
-    carColors: {
-      bmw_m4: 'brg',
-      urban_hatch: 'electric',
-      titan_suv: 'obsidian',
-      hyperion_v12: 'crimson'
-    },
+    coins: 120,
+    unlockedCars: ['blue_sports', 'white_sedan'],
+    selectedCar: 'blue_sports',
+    carColors: {},
     bestScores: {},
     settings: {
       quality: 'auto',
@@ -254,7 +398,7 @@
         var merged = clone(DEFAULT_SAVE);
         if (typeof parsed.coins === 'number') merged.coins = Math.max(0, Math.floor(parsed.coins));
         if (Array.isArray(parsed.unlockedCars) && parsed.unlockedCars.length > 0) {
-          merged.unlockedCars = Array.from(new Set(['bmw_m4'].concat(parsed.unlockedCars)));
+          merged.unlockedCars = Array.from(new Set(['blue_sports', 'white_sedan'].concat(parsed.unlockedCars)));
         }
         if (parsed.selectedCar && merged.unlockedCars.includes(parsed.selectedCar)) {
           merged.selectedCar = parsed.selectedCar;
