@@ -31,7 +31,7 @@
         <div>
           <span class="pill-tag">3D CITY DRIVING SIMULATOR</span>
           <h1 class="game-title">APEX DRIVE <span>3D</span></h1>
-          <p class="game-subtitle">Authentic BMW 3D city driving, live traffic &amp; 8 game modes</p>
+          <p class="game-subtitle">3D city driving, 4 unique vehicles, live traffic &amp; 8 game modes</p>
         </div>
         <div class="menu-badges">
           <div class="stat-pill">
@@ -124,13 +124,30 @@
             </div>
           </div>
 
-          <div id="garage-original-spec" class="original-finish-badge">
-            <span class="original-finish-title">Original Factory 3D Model</span>
-            <span class="original-finish-sub">Authentic GLB materials, decals, glass, and wheels preserved</span>
+          <div id="garage-paint-wrap" class="paint-block">
+            <div class="paint-header">
+              <label>Body Paint</label>
+              <span id="garage-color-status" class="color-mode-pill">Original</span>
+            </div>
+            <div class="color-mode-row">
+              <button id="btn-color-original" type="button" class="mode-toggle-btn active">Original Color</button>
+              <button id="btn-color-custom" type="button" class="mode-toggle-btn">Custom Color</button>
+              <button id="btn-color-reset" type="button" class="btn-reset-color" title="Restore original factory paint">Reset Color</button>
+            </div>
+            <div id="garage-custom-panel" class="custom-paint-panel">
+              <div id="garage-swatches" class="swatch-grid"></div>
+              <div class="hex-picker-row">
+                <label for="garage-hex-picker" class="hex-label">Custom HEX</label>
+                <div class="hex-input-wrap">
+                  <input id="garage-hex-picker" type="color" value="#dc2626" aria-label="Custom HEX body color picker" />
+                  <span id="garage-hex-value" class="hex-code">#dc2626</span>
+                </div>
+              </div>
+            </div>
           </div>
           <div id="garage-model-error" class="model-error-banner hidden" role="alert"></div>
 
-          <button id="btn-garage-action" class="btn btn-primary btn-lg">Select Car</button>
+          <button id="btn-garage-action" class="btn btn-primary btn-lg">Select Vehicle</button>
         </div>
       </div>
     </div>

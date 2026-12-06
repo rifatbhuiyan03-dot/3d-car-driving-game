@@ -1,12 +1,35 @@
 /**
- * Game Configuration — Uses ONLY Provided 3D Model(s) from models/Cars models/
+ * Game Configuration — Integrated Models from:
+ * - models/Cars models/ (BMW.glb, Cars.glb, cars3.glb, carss.glb)
+ * - models/City models/ (city.glb)
+ * - models/Tree models/ (tree1.glb, tree2.glb)
  */
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'apex_drive_bmw_city_v5';
+  var STORAGE_KEY = 'apex_drive_city_v6';
 
-  // Only vehicle model(s) present in C:\Users\rifat\OneDrive\Desktop\Car game\models\Cars models\
+  var PAINT_COLORS = [
+    { id: 'red', name: 'Red', hex: 0xdc2626, css: '#dc2626' },
+    { id: 'blue', name: 'Blue', hex: 0x2563eb, css: '#2563eb' },
+    { id: 'green', name: 'Green', hex: 0x16a34a, css: '#16a34a' },
+    { id: 'yellow', name: 'Yellow', hex: 0xf59e0b, css: '#f59e0b' },
+    { id: 'black', name: 'Black', hex: 0x1e242b, css: '#1e242b' },
+    { id: 'white', name: 'White', hex: 0xf1f5f9, css: '#f1f5f9' },
+    { id: 'orange', name: 'Orange', hex: 0xf97316, css: '#f97316' },
+    { id: 'purple', name: 'Purple', hex: 0x7c3aed, css: '#7c3aed' },
+    { id: 'pink', name: 'Pink', hex: 0xec4899, css: '#ec4899' },
+    { id: 'silver', name: 'Silver', hex: 0xcbd5e1, css: '#cbd5e1' },
+    { id: 'grey', name: 'Grey', hex: 0x64748b, css: '#64748b' }
+  ];
+
+  var ENV_ASSETS = {
+    city: 'models/City models/city.glb',
+    tree1: 'models/Tree models/tree1.glb',
+    tree2: 'models/Tree models/tree2.glb'
+  };
+
+  // All 4 distinct vehicle models inspected from models/Cars models/
   var CARS = [
     {
       id: 'bmw_m3_gtr',
@@ -14,32 +37,114 @@
       category: 'Track Coupe',
       glb: 'models/Cars models/BMW.glb',
       scale: 1.0,
+      rotY: Math.PI, // Raw model front faces +Z; rotate 180 deg to align with -Z forward
+      wheelMode: 'split',
+      defaultColor: 'grey',
+      allowCustomColor: true,
       price: 0,
-      description: 'Authentic BMW E46 M3 GTR widebody coupe loaded directly from models/Cars models/BMW.glb with original factory materials, decals, glass, and gold-lip wheels preserved.',
-      stats: { speed: 96, accel: 94, handling: 93 },
+      description: 'Authentic BMW E46 M3 GTR widebody coupe with vented hood, carbon GT wing, and gold-lip racing wheels.',
+      stats: { speed: 95, accel: 93, handling: 94 },
       physics: {
-        maxSpeed: 46,
+        maxSpeed: 45,
         reverseSpeed: 16,
         accel: 28,
-        brakeForce: 40,
-        handbrakeDrag: 2.35,
-        turnSpeed: 2.85,
-        grip: 8.6,
-        driftGrip: 2.9,
+        brakeForce: 42,
+        handbrakeDrag: 2.4,
+        turnSpeed: 2.75,
+        grip: 9.8,
+        driftGrip: 3.4,
         halfWidth: 1.06,
         halfLength: 2.35
+      }
+    },
+    {
+      id: 'chevy_nova',
+      name: 'Classic Muscle SS',
+      category: 'Muscle Coupe',
+      glb: 'models/Cars models/Cars.glb',
+      scale: 1.08,
+      rotY: 0, // Raw model front already faces -Z
+      wheelMode: 'split_with_rims',
+      defaultColor: 'red',
+      allowCustomColor: true,
+      price: 0,
+      description: 'Deep-red vintage Super Sport muscle coupe with chrome trim, tan interior, and deep-dish white wheels.',
+      stats: { speed: 88, accel: 90, handling: 84 },
+      physics: {
+        maxSpeed: 42,
+        reverseSpeed: 15,
+        accel: 27,
+        brakeForce: 39,
+        handbrakeDrag: 2.3,
+        turnSpeed: 2.55,
+        grip: 9.2,
+        driftGrip: 3.1,
+        halfWidth: 0.96,
+        halfLength: 2.38
+      }
+    },
+    {
+      id: 'shelby_gt500',
+      name: 'V8 Muscle Eleanor',
+      category: 'Custom Fastback',
+      glb: 'models/Cars models/cars3.glb',
+      scale: 0.24,
+      rotY: Math.PI, // Raw model front faces +Z
+      wheelMode: 'combined',
+      defaultColor: 'black',
+      allowCustomColor: true,
+      price: 0,
+      description: 'Matte-black custom fastback featuring an exposed red V8 supercharger, side exhausts, and red sport interior.',
+      stats: { speed: 92, accel: 95, handling: 86 },
+      physics: {
+        maxSpeed: 44,
+        reverseSpeed: 15,
+        accel: 30,
+        brakeForce: 40,
+        handbrakeDrag: 2.35,
+        turnSpeed: 2.60,
+        grip: 9.4,
+        driftGrip: 3.2,
+        halfWidth: 1.08,
+        halfLength: 2.38
+      }
+    },
+    {
+      id: 'apex_hypercar',
+      name: 'Apex GT Hypercar',
+      category: 'Exotic Supercar',
+      glb: 'models/Cars models/carss.glb',
+      scale: 0.42,
+      rotY: Math.PI, // Raw model front faces +Z
+      wheelMode: 'combined',
+      defaultColor: 'white',
+      allowCustomColor: true,
+      price: 0,
+      description: 'Widebody pearl-white exotic track hypercar with sculpted aero splitter, side intakes, and ultra-low stance.',
+      stats: { speed: 98, accel: 96, handling: 96 },
+      physics: {
+        maxSpeed: 48,
+        reverseSpeed: 17,
+        accel: 31,
+        brakeForce: 45,
+        handbrakeDrag: 2.5,
+        turnSpeed: 2.85,
+        grip: 10.4,
+        driftGrip: 3.6,
+        halfWidth: 1.12,
+        halfLength: 2.30
       }
     }
   ];
 
-  // All 8 Playable Game Modes on the Original City Grid
+  // All 8 Playable Game Modes on the City Grid
   var MISSIONS = [
     {
       id: 'free_drive',
       title: 'Free Drive',
       subtitle: 'Open City Roam',
       difficulty: 'Relaxed',
-      description: 'Explore the city freely with your BMW M3 GTR, weave through live traffic, and collect respawning coins.',
+      description: 'Explore the city freely with any selected car, weave through live traffic, and collect respawning coins.',
       timeLimit: 0,
       rewardCoins: 0,
       spawn: { x: 0, z: -20, heading: 0 }
@@ -49,7 +154,7 @@
       title: 'Highway Pursuit',
       subtitle: 'Intercept Suspect',
       difficulty: 'Hard',
-      description: 'Pursue the fleeing street racer across city streets in your BMW M3 GTR. Catch up close to intercept!',
+      description: 'Pursue the fleeing street racer across city streets in your chosen car. Catch up close to intercept!',
       timeLimit: 85,
       rewardCoins: 95,
       spawn: { x: 0, z: 40, heading: 0 },
@@ -166,10 +271,13 @@
     return 'high';
   }
 
+  var ALL_CAR_IDS = CARS.map(function (c) { return c.id; });
+
   var DEFAULT_SAVE = {
     coins: 120,
-    unlockedCars: [CARS[0].id],
+    unlockedCars: ALL_CAR_IDS.slice(),
     selectedCar: CARS[0].id,
+    carColorPrefs: {}, // { [carId]: { mode: 'original' | 'custom', hex: '#...' } }
     bestScores: {},
     settings: {
       quality: 'auto',
@@ -191,14 +299,13 @@
         if (!raw) return clone(DEFAULT_SAVE);
         var parsed = JSON.parse(raw);
         var merged = clone(DEFAULT_SAVE);
-        var validIds = CARS.map(function (c) { return c.id; });
         if (typeof parsed.coins === 'number') merged.coins = Math.max(0, Math.floor(parsed.coins));
-        if (Array.isArray(parsed.unlockedCars)) {
-          var filtered = parsed.unlockedCars.filter(function (id) { return validIds.indexOf(id) !== -1; });
-          merged.unlockedCars = Array.from(new Set([CARS[0].id].concat(filtered)));
-        }
-        if (parsed.selectedCar && merged.unlockedCars.indexOf(parsed.selectedCar) !== -1) {
+        merged.unlockedCars = ALL_CAR_IDS.slice();
+        if (parsed.selectedCar && ALL_CAR_IDS.indexOf(parsed.selectedCar) !== -1) {
           merged.selectedCar = parsed.selectedCar;
+        }
+        if (parsed.carColorPrefs && typeof parsed.carColorPrefs === 'object') {
+          Object.assign(merged.carColorPrefs, parsed.carColorPrefs);
         }
         if (parsed.bestScores && typeof parsed.bestScores === 'object') {
           merged.bestScores = parsed.bestScores;
@@ -227,16 +334,61 @@
     return CARS.find(function (c) { return c.id === id; }) || CARS[0];
   }
 
+  function getColorById(id) {
+    return PAINT_COLORS.find(function (c) { return c.id === id; }) || PAINT_COLORS[0];
+  }
+
+  function parseHexNumber(hexInput) {
+    if (typeof hexInput === 'number' && isFinite(hexInput)) return hexInput >>> 0;
+    if (typeof hexInput === 'string') {
+      var clean = hexInput.trim().replace(/^#/, '');
+      if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
+    }
+    return null;
+  }
+
+  function formatHexCss(hexInput) {
+    if (typeof hexInput === 'string') {
+      var clean = hexInput.trim().replace(/^#/, '');
+      if (/^[0-9a-fA-F]{6}$/.test(clean)) return '#' + clean.toLowerCase();
+    }
+    if (typeof hexInput === 'number' && isFinite(hexInput)) {
+      return '#' + ('000000' + (hexInput >>> 0).toString(16)).slice(-6);
+    }
+    return '#dc2626';
+  }
+
+  function resolveCarColorPref(save, carDef) {
+    var pref = (save && save.carColorPrefs && save.carColorPrefs[carDef.id]) || null;
+    var defaultCol = getColorById(carDef.defaultColor);
+    var defaultCss = defaultCol ? defaultCol.css : '#dc2626';
+    if (!carDef.allowCustomColor || !pref || pref.mode !== 'custom') {
+      return { mode: 'original', hex: defaultCss, hexInt: null };
+    }
+    var hexCss = formatHexCss(pref.hex || defaultCss);
+    return {
+      mode: 'custom',
+      hex: hexCss,
+      hexInt: parseHexNumber(hexCss)
+    };
+  }
+
   function getMissionById(id) {
     return MISSIONS.find(function (m) { return m.id === id; }) || MISSIONS[0];
   }
 
   global.GameConfig = {
+    PAINT_COLORS: PAINT_COLORS,
+    ENV_ASSETS: ENV_ASSETS,
     CARS: CARS,
     MISSIONS: MISSIONS,
     StorageManager: StorageManager,
     detectAutoQuality: detectAutoQuality,
     getCarById: getCarById,
-    getMissionById: getMissionById
+    getColorById: getColorById,
+    getMissionById: getMissionById,
+    parseHexNumber: parseHexNumber,
+    formatHexCss: formatHexCss,
+    resolveCarColorPref: resolveCarColorPref
   };
 })(window);

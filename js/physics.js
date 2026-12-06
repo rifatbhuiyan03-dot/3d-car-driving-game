@@ -77,29 +77,30 @@
         targetPitch = -0.015;
       }
     } else {
-      forwardVel *= Math.exp(-0.95 * dt);
+      forwardVel *= Math.exp(-1.15 * dt);
       if (Math.abs(forwardVel) < 0.08) forwardVel = 0;
     }
 
     if (handbrake) {
       forwardVel *= Math.exp(-cfg.handbrakeDrag * dt);
       isBraking = true;
-      if (Math.abs(forwardVel) > 2) targetPitch = -0.026;
+      if (Math.abs(forwardVel) > 2) targetPitch = -0.020;
     }
 
     forwardVel = Math.max(-cfg.reverseSpeed, Math.min(cfg.maxSpeed, forwardVel));
 
     var absSpeed = Math.abs(forwardVel);
-    var maxSteerVisual = 0.46;
-    var highSpeedDamp = 1.0 - Math.min(0.45, (absSpeed / cfg.maxSpeed) * 0.45);
+    // Clamp visual front-wheel turn to 0.25 rad (~14 deg) so wide tires never protrude/detach from wheel arches
+    var maxSteerVisual = 0.25;
+    var highSpeedDamp = 1.0 - Math.min(0.38, (absSpeed / cfg.maxSpeed) * 0.38);
     var targetSteer = steerRaw * maxSteerVisual * highSpeedDamp;
-    var steerRate = steerRaw !== 0 ? 7.6 : 10.6;
+    var steerRate = steerRaw !== 0 ? 6.8 : 9.6;
     this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, steerRate * dt);
 
-    var moveFactor = Math.min(1, absSpeed / 5.4);
+    var moveFactor = Math.min(1, absSpeed / 4.2);
     var dirSign = forwardVel >= -0.15 ? 1 : -1;
     var angularRate = (this.steerAngle / maxSteerVisual) * cfg.turnSpeed * moveFactor * dirSign;
-    if (handbrake && absSpeed > 5) angularRate *= 1.26;
+    if (handbrake && absSpeed > 5) angularRate *= 1.20;
     this.heading += angularRate * dt;
 
     fx = -Math.sin(this.heading);
@@ -118,9 +119,9 @@
     this.x += this.vx * dt;
     this.z += this.vz * dt;
 
-    var targetRoll = -angularRate * Math.min(1, absSpeed / 18) * 0.032;
-    this.pitch += (targetPitch - this.pitch) * Math.min(1, 10 * dt);
-    this.roll += (targetRoll - this.roll) * Math.min(1, 10 * dt);
+    var targetRoll = -angularRate * Math.min(1, absSpeed / 20) * 0.024;
+    this.pitch += (targetPitch * 0.7 - this.pitch) * Math.min(1, 9 * dt);
+    this.roll += (targetRoll - this.roll) * Math.min(1, 9 * dt);
 
     this.isBraking = isBraking;
     this.isReversing = isReversing && forwardVel < -0.25;
