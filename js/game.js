@@ -1,5 +1,5 @@
 /**
- * Main Game Controller — Kenney GLB Vehicle Integration, Live City Traffic AI & 8 Game Modes
+ * Main Game Controller — 4 GLB Vehicles, Live City Traffic AI & 6 Progressive Missions
  */
 (function (global) {
   'use strict';
@@ -17,7 +17,7 @@
     this.state = 'LOADING';
     this.cameraMode = 0; // 0: Chase, 1: First-Person Driver, 2: Far
     this.cameraNames = ['Chase', 'Driver', 'Far'];
-    this.currentMissionDef = CFG.getMissionById('checkpoint');
+    this.currentMissionDef = CFG.MISSIONS[0];
     this.garageCarIndex = 0;
     this.resetConfirmArmed = false;
 
@@ -378,6 +378,15 @@
     click('btn-next-mission', function () { self.startNextMission(); });
     click('btn-result-menu', function () { self.exitToMenu(); });
 
+    click('btn-garage-prev', function () {
+      self.garageCarIndex = (self.garageCarIndex - 1 + CFG.CARS.length) % CFG.CARS.length;
+      self._refreshGarageView();
+    });
+    click('btn-garage-next', function () {
+      self.garageCarIndex = (self.garageCarIndex + 1) % CFG.CARS.length;
+      self._refreshGarageView();
+    });
+
     click('btn-garage-action', function () {
       self._handleGaragePrimaryAction();
     });
@@ -460,13 +469,14 @@
   };
 
   Game.prototype._getNextPlayableMission = function () {
-    for (var i = 1; i < CFG.MISSIONS.length; i++) {
+    for (var i = 0; i < CFG.MISSIONS.length; i++) {
       var m = CFG.MISSIONS[i];
-      if (!this.save.bestScores[m.id] || !this.save.bestScores[m.id].completed) {
+      if (CFG.isMissionUnlocked(this.save, m.id) &&
+          (!this.save.bestScores[m.id] || !this.save.bestScores[m.id].completed)) {
         return m;
       }
     }
-    return CFG.MISSIONS[1];
+    return CFG.MISSIONS[0];
   };
 
   Game.prototype._applySettings = function () {
@@ -560,13 +570,23 @@
   };
 
   Game.prototype.startMission = function (missionId) {
+    if (!CFG.isMissionUnlocked(this.save, missionId)) {
+      this.showToast('Complete the previous mission to unlock this challenge!', 'warn');
+      return;
+    }
     var m = CFG.getMissionById(missionId);
     this.currentMissionDef = m;
     this.cameraMode = 0; // Always begin gameplay in Chase view so player car is clearly visible
-    this._initCar(null);
+
+    // Spawn required mission car (e.g., Police Car for Police Chase) or player's selected Garage car
+    this._initCar(m.requiredCarId || null);
     this.physics.reset(m.spawn.x, m.spawn.z, m.spawn.heading);
     this._syncCarMesh();
     this._snapChaseCamera();
+
+    var effQ = this._getEffectiveQuality();
+    var baseTraffic = effQ === 'low' ? 2 : (effQ === 'medium' ? 3 : 4);
+    this.traffic.spawnTraffic(m.extraTrafficCount ? (baseTraffic + m.extraTrafficCount) : baseTraffic);
 
     this.missions.start(m);
     this._clearParticles();
@@ -575,14 +595,22 @@
     document.getElementById('hud-mission-title').textContent = m.title;
     document.getElementById('hud-cam-label').textContent = this.cameraNames[this.cameraMode];
     this.showScreen('PLAYING');
-    this.showToast(m.title + ' — Go!', 'accent');
+    if (m.requiredCarId) {
+      this.showToast(m.title + ' — ' + this.carDef.name + ' deployed!', 'accent');
+    } else {
+      this.showToast(m.title + ' — Go!', 'accent');
+    }
   };
 
   Game.prototype.startNextMission = function () {
     var idx = CFG.MISSIONS.findIndex(function (m) { return m.id === this.currentMissionDef.id; }, this);
-    var nextIdx = (idx + 1) % CFG.MISSIONS.length;
-    if (nextIdx === 0) nextIdx = 1;
-    this.startMission(CFG.MISSIONS[nextIdx].id);
+    var nextIdx = idx + 1;
+    if (nextIdx >= 0 && nextIdx < CFG.MISSIONS.length && CFG.isMissionUnlocked(this.save, CFG.MISSIONS[nextIdx].id)) {
+      this.startMission(CFG.MISSIONS[nextIdx].id);
+    } else {
+      this._renderMissionCards();
+      this.showScreen('MISSIONS');
+    }
   };
 
   Game.prototype.pauseGame = function () {
@@ -607,8 +635,7 @@
   Game.prototype.resetCarPosition = function () {
     if (!this.currentMissionDef) return;
     var s = this.currentMissionDef.spawn;
-    if ((this.currentMissionDef.id === 'checkpoint' || this.currentMissionDef.id === 'racing') &&
-      this.missions.checkpointIndex > 0) {
+    if (this.missions.checkpoints && this.missions.checkpoints.length > 0 && this.missions.checkpointIndex > 0) {
       var prevCp = this.missions.checkpoints[this.missions.checkpointIndex - 1];
       var nextCp = this.missions.checkpoints[this.missions.checkpointIndex];
       var h = nextCp ? Math.atan2(-(nextCp.x - prevCp.x), -(nextCp.z - prevCp.z)) : s.heading;
@@ -651,36 +678,58 @@
     var self = this;
 
     CFG.MISSIONS.forEach(function (m, idx) {
+      var unlocked = CFG.isMissionUnlocked(self.save, m.id);
       var record = self.save.bestScores[m.id];
+      var rewardClaimed = !!(self.save.claimedMissionRewards && self.save.claimedMissionRewards[m.id]);
+      var completed = !!(record && record.completed);
+
       var starsHtml = '';
       var stars = record ? (record.stars || 0) : 0;
       for (var s = 0; s < 3; s++) {
         starsHtml += '<span class="star ' + (s < stars ? 'lit' : '') + '">★</span>';
       }
 
+      var badgesHtml = '';
+      if (!unlocked) {
+        var prevName = idx > 0 ? CFG.MISSIONS[idx - 1].title : 'previous mission';
+        badgesHtml += '<span class="mission-lock-tag">🔒 Locked • Beat ' + prevName + '</span>';
+      }
+      if (m.requiredCarId) {
+        var reqCar = CFG.getCarById(m.requiredCarId);
+        badgesHtml += '<span class="mission-req-tag">🚔 Uses ' + reqCar.name + '</span>';
+      }
+      if (rewardClaimed) {
+        badgesHtml += '<span class="mission-reward-tag claimed">✓ Reward Claimed</span>';
+      }
+
       var card = document.createElement('div');
-      card.className = 'mission-card';
+      card.className = 'mission-card' + (!unlocked ? ' locked' : (completed ? ' completed' : ''));
       card.innerHTML =
         '<div class="mission-card-top">' +
-          '<span class="mission-num">0' + (idx + 1) + '</span>' +
+          '<span class="mission-num">MISSION 0' + (idx + 1) + '</span>' +
           '<span class="badge diff-' + m.difficulty.toLowerCase() + '">' + m.difficulty + '</span>' +
         '</div>' +
         '<h3>' + m.title + '</h3>' +
         '<p class="mission-sub">' + m.subtitle + '</p>' +
+        (badgesHtml ? '<div class="mission-badges-row">' + badgesHtml + '</div>' : '') +
         '<p class="mission-desc">' + m.description + '</p>' +
         '<div class="mission-meta">' +
           '<span>' + (m.timeLimit > 0 ? '⏱ ' + m.timeLimit + 's' : '⏱ Unlimited') + '</span>' +
-          '<span>🪙 +' + m.rewardCoins + '</span>' +
+          '<span>🪙 ' + (rewardClaimed ? 'Claimed' : '+' + m.rewardCoins) + '</span>' +
           '<span class="stars">' + starsHtml + '</span>' +
         '</div>' +
         (record && record.bestScore ? '<div class="mission-best">Best Score: ' + record.bestScore + '</div>' : '') +
-        '<button class="btn btn-primary mission-start-btn">Start Mission</button>';
+        '<button class="btn ' + (unlocked ? 'btn-primary' : 'btn-locked') + ' mission-start-btn"' + (unlocked ? '' : ' disabled') + '>' +
+          (unlocked ? (completed ? 'Replay Mission' : 'Start Mission') : '🔒 Locked') +
+        '</button>';
 
-      card.querySelector('.mission-start-btn').addEventListener('click', function () {
-        global.SoundEngine.init();
-        global.SoundEngine.playClick();
-        self.startMission(m.id);
-      });
+      if (unlocked) {
+        card.querySelector('.mission-start-btn').addEventListener('click', function () {
+          global.SoundEngine.init();
+          global.SoundEngine.playClick();
+          self.startMission(m.id);
+        });
+      }
 
       grid.appendChild(card);
     });
@@ -767,6 +816,21 @@
     paintWrap.classList.remove('hidden');
     swatchWrap.innerHTML = '';
 
+    if (!carDef.allowCustomColor) {
+      btnOrig.disabled = true;
+      btnCustom.disabled = true;
+      btnReset.disabled = true;
+      btnOrig.classList.add('active');
+      btnCustom.classList.remove('active');
+      customPanel.classList.add('dimmed');
+      statusPill.textContent = 'Factory Livery';
+      statusPill.classList.remove('is-custom');
+      if (hexPicker) hexPicker.disabled = true;
+      if (hexLabel) hexLabel.textContent = 'Police Paint';
+      return;
+    }
+    if (hexPicker) hexPicker.disabled = false;
+
     var isCustom = (resolved.mode === 'custom');
     btnOrig.disabled = false;
     btnCustom.disabled = false;
@@ -802,7 +866,7 @@
   };
 
   Game.prototype._refreshGarageView = function () {
-    var carDef = CFG.CARS[0];
+    var carDef = CFG.CARS[this.garageCarIndex] || CFG.CARS[0];
     var colorPref = CFG.resolveCarColorPref(this.save, carDef);
 
     if (this.garageCarRoot) {
@@ -823,6 +887,9 @@
       }
     }
 
+    var idxEl = document.getElementById('garage-car-index');
+    if (idxEl) idxEl.textContent = (this.garageCarIndex + 1) + ' / ' + CFG.CARS.length;
+
     document.getElementById('garage-car-name').textContent = carDef.name;
     document.getElementById('garage-car-cat').textContent = carDef.category;
     document.getElementById('garage-car-desc').textContent = carDef.description;
@@ -833,16 +900,17 @@
 
     this._updateGaragePaintUI();
 
+    var isSelected = (this.save.selectedCar === carDef.id);
     var actionBtn = document.getElementById('btn-garage-action');
-    actionBtn.className = 'btn btn-lg btn-primary';
-    actionBtn.textContent = 'Select Vehicle';
+    actionBtn.className = isSelected ? 'btn btn-lg btn-success' : 'btn btn-lg btn-primary';
+    actionBtn.textContent = isSelected ? 'Selected ✓' : 'Select Vehicle';
     actionBtn.disabled = false;
 
     this._updateMenuMeta();
   };
 
   Game.prototype._handleGaragePrimaryAction = function () {
-    var carDef = CFG.CARS[0];
+    var carDef = CFG.CARS[this.garageCarIndex] || CFG.CARS[0];
     this.save.selectedCar = carDef.id;
     CFG.StorageManager.save(this.save);
     this._initCar();
@@ -851,13 +919,6 @@
     var actionBtn = document.getElementById('btn-garage-action');
     actionBtn.className = 'btn btn-lg btn-success';
     actionBtn.textContent = 'Selected ✓';
-    var self = this;
-    setTimeout(function () {
-      if (self.state === 'GARAGE') {
-        actionBtn.className = 'btn btn-lg btn-primary';
-        actionBtn.textContent = 'Select Vehicle';
-      }
-    }, 1200);
   };
 
   /* ---------------- PARTICLES ---------------- */
@@ -997,7 +1058,7 @@
       timerEl.classList.remove('urgent');
     }
 
-    document.getElementById('hud-coins').textContent = String(this.save.coins + this.missions.sessionCoins);
+    document.getElementById('hud-coins').textContent = String(this.save.coins);
 
     var distEl = document.getElementById('hud-distance');
     if (info.distanceToTarget !== null && info.distanceToTarget !== undefined) {
@@ -1061,17 +1122,6 @@
       ctx.fillRect(toMapX(v.x) - 1.5, toMapY(v.z) - 1.5, 3, 3);
     }
 
-    // Racing rivals on minimap
-    if (this.missions.racers.length > 0) {
-      ctx.fillStyle = '#f97316';
-      for (var rv = 0; rv < this.missions.racers.length; rv++) {
-        var r = this.missions.racers[rv];
-        ctx.beginPath();
-        ctx.arc(toMapX(r.x), toMapY(r.z), 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
     ctx.fillStyle = '#facc15';
     for (var c = 0; c < this.missions.coins.length; c++) {
       var coin = this.missions.coins[c];
@@ -1107,11 +1157,20 @@
   };
 
   Game.prototype._finishMission = function (outcome) {
-    var res = this.missions.computeFinalResult(outcome.status);
-    this.save.coins += res.coinsCollected;
     var mId = this.currentMissionDef.id;
-    var prev = this.save.bestScores[mId] || { bestScore: 0, stars: 0, completed: false };
+    if (!this.save.claimedMissionRewards) this.save.claimedMissionRewards = {};
+    var alreadyClaimed = !!this.save.claimedMissionRewards[mId];
+    var res = this.missions.computeFinalResult(outcome.status, alreadyClaimed);
+
+    var unlockedNext = null;
     if (res.won) {
+      this.save.coins += res.coinsCollected;
+      if (!alreadyClaimed && mId !== 'free_drive') {
+        this.save.claimedMissionRewards[mId] = true;
+      }
+      unlockedNext = CFG.unlockNextMission(this.save, mId);
+
+      var prev = this.save.bestScores[mId] || { bestScore: 0, stars: 0, completed: false };
       prev.completed = true;
       if (res.score > prev.bestScore) prev.bestScore = res.score;
       if (res.stars > prev.stars) prev.stars = res.stars;
@@ -1137,10 +1196,35 @@
       starsEl.appendChild(sp);
     }
 
+    var noteEl = document.getElementById('result-reward-note');
+    if (noteEl) {
+      noteEl.className = 'result-reward-note';
+      if (!res.won) {
+        noteEl.textContent = 'No coins awarded on failure. Try again!';
+        noteEl.classList.add('warn');
+      } else if (alreadyClaimed && mId !== 'free_drive') {
+        noteEl.textContent = 'Mission reward already claimed (+0 Coins on replay)';
+      } else if (res.coinsCollected > 0) {
+        noteEl.textContent = '+' + res.coinsCollected + ' Coins Awarded!' + (unlockedNext ? (' • Unlocked: ' + unlockedNext.title) : '');
+        noteEl.classList.add('success');
+      } else {
+        noteEl.classList.add('hidden');
+      }
+    }
+
     document.getElementById('res-time').textContent = res.timeTaken.toFixed(1) + 's';
     document.getElementById('res-coins').textContent = '+' + res.coinsCollected;
     document.getElementById('res-score').textContent = String(res.score);
     document.getElementById('res-hits').textContent = String(res.collisions);
+
+    var nextBtn = document.getElementById('btn-next-mission');
+    if (nextBtn) {
+      var mIdx = CFG.MISSIONS.findIndex(function (m) { return m.id === mId; });
+      var nextMission = (mIdx >= 0 && mIdx + 1 < CFG.MISSIONS.length) ? CFG.MISSIONS[mIdx + 1] : null;
+      var canNext = nextMission && CFG.isMissionUnlocked(this.save, nextMission.id);
+      nextBtn.classList.toggle('hidden', !canNext);
+      if (canNext) nextBtn.textContent = 'Next: ' + nextMission.title + ' →';
+    }
 
     this.showScreen('RESULT');
   };
@@ -1218,6 +1302,8 @@
         var outcome = this.missions.update(dt, this.physics, function (evt, payload) {
           if (evt === 'coin') {
             global.SoundEngine.playCoin();
+            self.save.coins += 1;
+            CFG.StorageManager.save(self.save);
             self.showToast('+1 Coin!', 'gold');
             for (var p = 0; p < 5; p++) {
               self._spawnParticle(
@@ -1230,6 +1316,8 @@
             global.SoundEngine.playCheckpoint();
             var msg = payload.label || ('Checkpoint ' + payload.index + ' / ' + payload.total + '!');
             self.showToast(msg, 'accent');
+          } else if (evt === 'warn') {
+            self.showToast(payload, 'warn');
           }
         });
         if (outcome) this._finishMission(outcome);

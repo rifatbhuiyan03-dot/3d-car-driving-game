@@ -1,7 +1,7 @@
 /**
- * City Mission Manager — All 8 Playable Game Modes
- * 1. Free Drive  2. Police Chase  3. Delivery Mission  4. Taxi Mission
- * 5. Racing Challenge (vs AI)  6. Parking Challenge  7. Checkpoint Challenge  8. Coin Collection
+ * City Mission Manager — 6 Progressive Missions + Free Drive
+ * 1. City Speed Challenge  2. Traffic Racer  3. Police Chase
+ * 4. Parking Master        5. Delivery Challenge  6. Highway Speed Run
  */
 (function (global) {
   'use strict';
@@ -30,18 +30,19 @@
     this.parkHoldTimer = 0;
     this.ambientRespawnQueue = [];
 
-    // Special AI Mission State
+    // Suspect chase state
     this.suspect = null;
     this.catchTimer = 0;
-    this.racers = [];
-    this.rivalsFinished = 0;
+
+    // Delivery state
     this.deliveryStops = [];
     this.deliveryIdx = 0;
     this.deliveryMarker = null;
-    this.taxiFares = [];
-    this.taxiIdx = 0;
-    this.taxiHasPassenger = false;
-    this.taxiMarker = null;
+
+    // Highway speed run state
+    this.peakSpeedKmh = 0;
+    this.targetSpeedReached = false;
+    this.speedWarnCooldown = 0;
   }
 
   MissionManager.prototype.clear = function () {
@@ -60,15 +61,12 @@
     this.ambientRespawnQueue = [];
     this.suspect = null;
     this.catchTimer = 0;
-    this.racers = [];
-    this.rivalsFinished = 0;
     this.deliveryStops = [];
     this.deliveryIdx = 0;
     this.deliveryMarker = null;
-    this.taxiFares = [];
-    this.taxiIdx = 0;
-    this.taxiHasPassenger = false;
-    this.taxiMarker = null;
+    this.peakSpeedKmh = 0;
+    this.targetSpeedReached = false;
+    this.speedWarnCooldown = 0;
   };
 
   MissionManager.prototype.start = function (missionDef) {
@@ -81,24 +79,21 @@
     this.collisions = 0;
     this.score = 0;
     this.parkHoldTimer = 0;
+    this.peakSpeedKmh = 0;
+    this.targetSpeedReached = false;
+    this.speedWarnCooldown = 0;
 
     var id = missionDef.id;
     if (id === 'free_drive') {
       this._setupFreeDrive();
+    } else if (id === 'city_speed' || id === 'traffic_racer' || id === 'highway_speed_run') {
+      this._setupCheckpoints(missionDef.checkpoints, missionDef.spawn);
     } else if (id === 'police_chase') {
       this._setupPoliceChase(missionDef);
-    } else if (id === 'delivery') {
-      this._setupDelivery(missionDef);
-    } else if (id === 'taxi_mission') {
-      this._setupTaxi(missionDef);
-    } else if (id === 'racing') {
-      this._setupRacing(missionDef);
-    } else if (id === 'parking') {
+    } else if (id === 'parking_master') {
       this._setupParking(missionDef.parkingBay);
-    } else if (id === 'checkpoint') {
-      this._setupCheckpoints(missionDef.checkpoints, missionDef.spawn);
-    } else if (id === 'coins') {
-      this._setupCoinCollection(missionDef.coinSpots);
+    } else if (id === 'delivery_challenge') {
+      this._setupDelivery(missionDef);
     }
   };
 
@@ -222,26 +217,36 @@
   };
 
   MissionManager.prototype._setupPoliceChase = function (missionDef) {
-    var suspectCar = global.GameConfig.CARS[0];
-    var visual = global.CarFactory.createCarMesh(suspectCar, null, false);
+    this._setupCheckpoints(missionDef.checkpoints, missionDef.spawn);
+
+    // Suspect drives the Lamborghini or BMW away along the pursuit corridor
+    var suspectDef = global.GameConfig.getCarById('lamborghini');
+    var visual = global.CarFactory.createCarMesh(suspectDef, null, false);
     this.missionGroup.add(visual.root);
 
-    // Flashing red/blue target ring under fleeing suspect
     var marker = new THREE.Mesh(
-      new THREE.RingGeometry(2.6, 3.2, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      new THREE.RingGeometry(2.6, 3.3, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide })
     );
-    marker.position.y = 0.1;
+    marker.position.y = 0.12;
     visual.root.add(marker);
 
     this.suspect = {
       x: missionDef.suspectSpawn.x,
       z: missionDef.suspectSpawn.z,
-      dirIdx: 0, // 0:N, 1:E, 2:S, 3:W
       heading: 0,
       speed: 24,
-      lastCross: '',
-      visual: visual
+      wpIdx: 0,
+      waypoints: [
+        { x: 0, z: -120 },
+        { x: 120, z: -120 },
+        { x: 120, z: 0 },
+        { x: 0, z: 0 },
+        { x: -120, z: 0 },
+        { x: -120, z: -120 }
+      ],
+      visual: visual,
+      marker: marker
     };
     this.catchTimer = 0;
   };
@@ -250,42 +255,7 @@
     this.deliveryStops = missionDef.stops;
     this.deliveryIdx = 0;
     var first = this.deliveryStops[0];
-    this.deliveryMarker = this._createZoneBeacon(first.x, first.z, 6.0, 0xf59e0b);
-  };
-
-  MissionManager.prototype._setupTaxi = function (missionDef) {
-    this.taxiFares = missionDef.fares;
-    this.taxiIdx = 0;
-    this.taxiHasPassenger = false;
-    var first = this.taxiFares[0].pickup;
-    this.taxiMarker = this._createZoneBeacon(first.x, first.z, 5.8, 0x38bdf8);
-  };
-
-  MissionManager.prototype._setupRacing = function (missionDef) {
-    this._setupCheckpoints(missionDef.checkpoints, missionDef.spawn);
-    var baseId = global.GameConfig.CARS[0].id;
-    var rivalSpecs = [
-      { carId: baseId, offsetX: -4.2, speed: 34.5 },
-      { carId: baseId, offsetX: 4.2, speed: 32.5 }
-    ];
-    for (var i = 0; i < rivalSpecs.length; i++) {
-      var spec = rivalSpecs[i];
-      var def = global.GameConfig.getCarById(spec.carId);
-      var visual = global.CarFactory.createCarMesh(def, null, true);
-      this.missionGroup.add(visual.root);
-
-      this.racers.push({
-        x: missionDef.spawn.x + spec.offsetX,
-        z: missionDef.spawn.z,
-        heading: missionDef.spawn.heading,
-        cpIdx: 0,
-        speed: 0,
-        maxSpeed: spec.speed,
-        finished: false,
-        visual: visual
-      });
-    }
-    this.rivalsFinished = 0;
+    this.deliveryMarker = this._createZoneBeacon(first.x, first.z, 6.2, 0xf59e0b);
   };
 
   MissionManager.prototype._setupCheckpoints = function (points, spawn) {
@@ -293,9 +263,9 @@
       var pt = points[i];
       var prev = i === 0 ? (spawn || { x: 0, z: 0 }) : points[i - 1];
       var isLast = (i === points.length - 1);
-      var visual = this._createGateMesh(pt.x, pt.z, 7.0, isLast);
+      var visual = this._createGateMesh(pt.x, pt.z, 7.2, isLast);
       visual.group.rotation.y = Math.atan2(-(pt.x - prev.x), -(pt.z - prev.z));
-      this.checkpoints.push({ x: pt.x, z: pt.z, radius: 7.4, visual: visual, passed: false });
+      this.checkpoints.push({ x: pt.x, z: pt.z, radius: 7.6, visual: visual, passed: false });
     }
     this._refreshCheckpointVisuals();
   };
@@ -361,12 +331,6 @@
 
     var cones = [[26, 53], [26, 63], [46, 62], [58, 52], [68, 55], [68, 69], [86, 58], [86, 66]];
     for (var c = 0; c < cones.length; c++) this._spawnCone(cones[c][0], cones[c][1]);
-    this._spawnCoin(26, 58);
-    this._spawnCoin(52, 58);
-  };
-
-  MissionManager.prototype._setupCoinCollection = function (spots) {
-    for (var i = 0; i < spots.length; i++) this._spawnCoin(spots[i].x, spots[i].z);
   };
 
   MissionManager.prototype.registerCollision = function () {
@@ -383,58 +347,45 @@
 
   MissionManager.prototype._updateSuspect = function (dt, carPhysics) {
     var s = this.suspect;
-    var dirs = [
-      { dx: 0, dz: -1, h: 0 },
-      { dx: 1, dz: 0, h: -Math.PI / 2 },
-      { dx: 0, dz: 1, h: Math.PI },
-      { dx: -1, dz: 0, h: Math.PI / 2 }
-    ];
-    var d = dirs[s.dirIdx];
+    if (!s) return false;
 
-    // Check upcoming intersection for turning
-    var posAlong = d.dx !== 0 ? s.x : s.z;
-    var step = d.dx !== 0 ? d.dx : d.dz;
-    for (var r = 0; r < ROAD_LINES.length; r++) {
-      var val = ROAD_LINES[r];
-      if (Math.abs(posAlong - val) < 3.5) {
-        var key = (d.dx !== 0 ? val + '_' + Math.round(s.z / 40) : Math.round(s.x / 40) + '_' + val);
-        if (s.lastCross !== key) {
-          s.lastCross = key;
-          var nextOut = (val + step * 40 < -202 || val + step * 40 > 202);
-          if (nextOut || Math.random() < 0.45) {
-            var cands = [(s.dirIdx + 1) % 4, (s.dirIdx + 3) % 4].filter(function (nd) {
-              var nx = s.x + dirs[nd].dx * 50;
-              var nz = s.z + dirs[nd].dz * 50;
-              return nx >= -205 && nx <= 205 && nz >= -205 && nz <= 205;
-            });
-            if (cands.length > 0) {
-              s.dirIdx = cands[Math.floor(Math.random() * cands.length)];
-              d = dirs[s.dirIdx];
-              if (d.dx !== 0) s.z = Math.round(s.z / 40) * 40;
-              else s.x = Math.round(s.x / 40) * 40;
-            }
-          }
-        }
-      }
+    var wp = s.waypoints[s.wpIdx % s.waypoints.length];
+    var dx = wp.x - s.x;
+    var dz = wp.z - s.z;
+    var wpDist = Math.hypot(dx, dz);
+    if (wpDist < 6.0) {
+      s.wpIdx = (s.wpIdx + 1) % s.waypoints.length;
+      wp = s.waypoints[s.wpIdx];
+      dx = wp.x - s.x;
+      dz = wp.z - s.z;
     }
 
-    // Rubberband slightly so chase stays exciting
-    var distToPlayer = Math.hypot(s.x - carPhysics.x, s.z - carPhysics.z);
-    var targetSpd = distToPlayer > 90 ? 22 : (distToPlayer < 18 ? 29 : 26);
-    s.speed += (targetSpd - s.speed) * Math.min(1, 3 * dt);
-    s.x += d.dx * s.speed * dt;
-    s.z += d.dz * s.speed * dt;
+    var desiredH = Math.atan2(-dx, -dz);
+    var hDiff = Math.atan2(Math.sin(desiredH - s.heading), Math.cos(desiredH - s.heading));
+    s.heading += hDiff * Math.min(1, 6.5 * dt);
 
-    var hDiff = Math.atan2(Math.sin(d.h - s.heading), Math.cos(d.h - s.heading));
-    s.heading += hDiff * Math.min(1, 8 * dt);
+    var distToPlayer = Math.hypot(s.x - carPhysics.x, s.z - carPhysics.z);
+    // Keep pursuit engaging and catchable in the Police Car
+    var targetSpd = distToPlayer > 75 ? 18 : (distToPlayer < 22 ? 27 : 23.5);
+    if (Math.abs(hDiff) > 0.5) targetSpd *= 0.72;
+    s.speed += (targetSpd - s.speed) * Math.min(1, 3.0 * dt);
+
+    var fx = -Math.sin(s.heading);
+    var fz = -Math.cos(s.heading);
+    s.x += fx * s.speed * dt;
+    s.z += fz * s.speed * dt;
+
     s.visual.root.position.set(s.x, 0, s.z);
     s.visual.root.rotation.y = s.heading;
     s.visual.updateVisuals(0, s.speed * dt, false, false, 0, 0);
+    if (s.marker) {
+      s.marker.material.opacity = 0.55 + Math.sin(this.elapsed * 10) * 0.35;
+    }
 
-    // Takedown check
-    if (distToPlayer < 6.4) {
+    // Intercept condition: catch up within 6.4m (faster on direct ram)
+    if (distToPlayer < 6.8) {
       this.catchTimer += dt;
-      if (this.catchTimer >= 0.45 || (distToPlayer < 4.5 && Math.abs(carPhysics.forwardVel) > 10)) {
+      if (this.catchTimer >= 0.35 || (distToPlayer < 4.8 && Math.abs(carPhysics.forwardVel) > 8)) {
         this.score += 500;
         return true;
       }
@@ -444,47 +395,12 @@
     return false;
   };
 
-  MissionManager.prototype._updateRacers = function (dt) {
-    for (var i = 0; i < this.racers.length; i++) {
-      var r = this.racers[i];
-      if (r.finished) continue;
-      var targetCp = this.checkpoints[r.cpIdx];
-      if (!targetCp) continue;
-
-      var dx = targetCp.x - r.x;
-      var dz = targetCp.z - r.z;
-      var dist = Math.hypot(dx, dz);
-      var desiredH = Math.atan2(-dx, -dz);
-      var diff = Math.atan2(Math.sin(desiredH - r.heading), Math.cos(desiredH - r.heading));
-      r.heading += diff * Math.min(1, 4.5 * dt);
-
-      var cornerSlow = Math.abs(diff) > 0.5 ? 0.65 : 1.0;
-      var targetSpd = r.maxSpeed * cornerSlow;
-      r.speed += (targetSpd - r.speed) * Math.min(1, 3.2 * dt);
-
-      var fx = -Math.sin(r.heading);
-      var fz = -Math.cos(r.heading);
-      r.x += fx * r.speed * dt;
-      r.z += fz * r.speed * dt;
-
-      r.visual.root.position.set(r.x, 0, r.z);
-      r.visual.root.rotation.y = r.heading;
-      r.visual.updateVisuals(0, r.speed * dt, false, false, 0, 0);
-
-      if (dist < 8.5) {
-        r.cpIdx++;
-        if (r.cpIdx >= this.checkpoints.length) {
-          r.finished = true;
-          this.rivalsFinished++;
-        }
-      }
-    }
-  };
-
   MissionManager.prototype.update = function (dt, carPhysics, onEvent) {
     if (!this.active || !this.currentMission) return null;
 
     this.elapsed += dt;
+    if (this.speedWarnCooldown > 0) this.speedWarnCooldown -= dt;
+
     if (this.currentMission.timeLimit > 0) {
       this.timeLeft = Math.max(0, this.currentMission.timeLimit - this.elapsed);
       if (this.timeLeft <= 0) {
@@ -493,6 +409,17 @@
       }
     }
 
+    // Update speed tracking for Highway Speed Run
+    var currentKmh = Math.round(Math.abs(carPhysics.forwardVel) * 3.6);
+    if (currentKmh > this.peakSpeedKmh) this.peakSpeedKmh = currentKmh;
+    if (this.currentMission.targetSpeedKmh && this.peakSpeedKmh >= this.currentMission.targetSpeedKmh) {
+      if (!this.targetSpeedReached) {
+        this.targetSpeedReached = true;
+        if (onEvent) onEvent('checkpoint', { label: 'Target Speed ' + this.currentMission.targetSpeedKmh + ' KM/H Reached!' });
+      }
+    }
+
+    // Ambient Free Drive coins
     for (var i = 0; i < this.coins.length; i++) {
       var coin = this.coins[i];
       if (coin.collected) continue;
@@ -510,9 +437,6 @@
 
         if (this.currentMission.id === 'free_drive') {
           this.ambientRespawnQueue.push({ coin: coin, timer: 14 });
-        } else if (this.currentMission.id === 'coins' && this.sessionCoins >= this.currentMission.targetCoins) {
-          this.active = false;
-          return { status: 'completed', reason: 'Collected all required coins!' };
         }
       }
     }
@@ -527,6 +451,7 @@
       }
     }
 
+    // Dynamic cones physics
     for (var k = 0; k < this.dynamicObstacles.length; k++) {
       var obs = this.dynamicObstacles[k];
       if (obs.type === 'cone' && obs.knocked) {
@@ -548,106 +473,92 @@
 
     var mId = this.currentMission.id;
 
-    if (mId === 'police_chase' && this.suspect) {
+    if (mId === 'police_chase') {
+      // Advance pursuit checkpoints along the chase corridor
+      var pCp = this.checkpoints[this.checkpointIndex];
+      if (pCp) {
+        pCp.visual.beam.rotation.y += dt * 1.4;
+        var pcdx = carPhysics.x - pCp.x;
+        var pcdz = carPhysics.z - pCp.z;
+        if (pcdx * pcdx + pcdz * pcdz < pCp.radius * pCp.radius) {
+          pCp.passed = true;
+          this.score += 180;
+          this.checkpointIndex += 1;
+          this._refreshCheckpointVisuals();
+          if (onEvent) onEvent('checkpoint', { index: this.checkpointIndex, total: this.checkpoints.length, label: 'Pursuit Checkpoint ' + this.checkpointIndex + '/' + this.checkpoints.length });
+        }
+      }
       if (this._updateSuspect(dt, carPhysics)) {
         this.active = false;
-        return { status: 'completed', reason: 'Suspect intercepted and busted!' };
+        return { status: 'completed', reason: 'Suspect vehicle intercepted in the Police Car!' };
       }
-    } else if (mId === 'delivery') {
+    } else if (mId === 'delivery_challenge') {
       var stop = this.deliveryStops[this.deliveryIdx];
       if (stop && this.deliveryMarker) {
         this.deliveryMarker.beam.rotation.y += dt * 1.4;
         var ddx = carPhysics.x - stop.x;
         var ddz = carPhysics.z - stop.z;
-        if (ddx * ddx + ddz * ddz < 6.4 * 6.4) {
+        if (ddx * ddx + ddz * ddz < 6.6 * 6.6) {
           this.score += 180;
           this.deliveryIdx++;
           if (this.deliveryIdx >= this.deliveryStops.length) {
             this.active = false;
-            return { status: 'completed', reason: 'All cargo packages delivered!' };
+            return { status: 'completed', reason: 'All 4 priority deliveries completed!' };
           } else {
             var nextStop = this.deliveryStops[this.deliveryIdx];
             this.deliveryMarker.group.position.set(nextStop.x, 0, nextStop.z);
-            if (onEvent) onEvent('checkpoint', { index: this.deliveryIdx, total: this.deliveryStops.length, label: 'Package Delivered!' });
+            if (onEvent) onEvent('checkpoint', { index: this.deliveryIdx, total: this.deliveryStops.length, label: 'Delivery ' + this.deliveryIdx + ' / ' + this.deliveryStops.length + ' Complete!' });
           }
         }
       }
-    } else if (mId === 'taxi_mission') {
-      var fare = this.taxiFares[this.taxiIdx];
-      if (fare && this.taxiMarker) {
-        this.taxiMarker.beam.rotation.y += dt * 1.4;
-        var targetPt = this.taxiHasPassenger ? fare.dropoff : fare.pickup;
-        var tdx = carPhysics.x - targetPt.x;
-        var tdz = carPhysics.z - targetPt.z;
-        if (tdx * tdx + tdz * tdz < 6.2 * 6.2) {
-          if (!this.taxiHasPassenger) {
-            this.taxiHasPassenger = true;
-            this.taxiMarker.group.position.set(fare.dropoff.x, 0, fare.dropoff.z);
-            this.taxiMarker.ring.material.color.setHex(0xfacc15);
-            this.taxiMarker.beam.material.color.setHex(0xfacc15);
-            if (onEvent) onEvent('checkpoint', { index: this.taxiIdx + 1, total: this.taxiFares.length, label: 'Passenger Boarded! Drive to Drop-off' });
-          } else {
-            this.score += 220;
-            this.taxiIdx++;
-            this.taxiHasPassenger = false;
-            if (this.taxiIdx >= this.taxiFares.length) {
-              this.active = false;
-              return { status: 'completed', reason: 'All taxi passengers dropped off!' };
-            } else {
-              var nextPickup = this.taxiFares[this.taxiIdx].pickup;
-              this.taxiMarker.group.position.set(nextPickup.x, 0, nextPickup.z);
-              this.taxiMarker.ring.material.color.setHex(0x38bdf8);
-              this.taxiMarker.beam.material.color.setHex(0x38bdf8);
-              if (onEvent) onEvent('checkpoint', { index: this.taxiIdx, total: this.taxiFares.length, label: 'Fare Complete! Next Pickup' });
-            }
-          }
-        }
-      }
-    } else if (mId === 'checkpoint' || mId === 'racing') {
-      if (mId === 'racing') this._updateRacers(dt);
+    } else if (mId === 'city_speed' || mId === 'traffic_racer' || mId === 'highway_speed_run') {
       var cp = this.checkpoints[this.checkpointIndex];
       if (cp) {
         cp.visual.beam.rotation.y += dt * 1.4;
         var cdx = carPhysics.x - cp.x;
         var cdz = carPhysics.z - cp.z;
         if (cdx * cdx + cdz * cdz < cp.radius * cp.radius) {
-          cp.passed = true;
-          this.score += 150;
-          this.checkpointIndex += 1;
-          if (this.checkpointIndex >= this.checkpoints.length) {
-            this.active = false;
-            if (mId === 'racing') {
-              var place = this.rivalsFinished + 1;
-              if (place === 1) this.score += 500;
-              else if (place === 2) this.score += 250;
-              return {
-                status: 'completed',
-                reason: place === 1 ? '1st Place Victory!' : ('Finished ' + (place === 2 ? '2nd' : '3rd') + ' Place!')
-              };
+          var isFinal = (this.checkpointIndex === this.checkpoints.length - 1);
+          if (mId === 'highway_speed_run' && isFinal && !this.targetSpeedReached) {
+            if (this.speedWarnCooldown <= 0) {
+              this.speedWarnCooldown = 2.0;
+              if (onEvent) onEvent('warn', 'Reach ' + this.currentMission.targetSpeedKmh + ' KM/H before finishing!');
             }
-            return { status: 'completed', reason: 'All checkpoints cleared!' };
           } else {
-            this._refreshCheckpointVisuals();
-            if (onEvent) onEvent('checkpoint', { index: this.checkpointIndex, total: this.checkpoints.length });
+            cp.passed = true;
+            this.score += 160;
+            this.checkpointIndex += 1;
+            if (this.checkpointIndex >= this.checkpoints.length) {
+              this.active = false;
+              var doneMsg = mId === 'traffic_racer'
+                ? 'Crossed the finish line through city traffic!'
+                : (mId === 'highway_speed_run'
+                  ? ('Hit ' + this.peakSpeedKmh + ' KM/H and finished the Highway Speed Run!')
+                  : 'All City Speed Challenge checkpoints cleared!');
+              return { status: 'completed', reason: doneMsg };
+            } else {
+              this._refreshCheckpointVisuals();
+              if (onEvent) onEvent('checkpoint', { index: this.checkpointIndex, total: this.checkpoints.length });
+            }
           }
         }
       }
-    } else if (mId === 'parking') {
+    } else if (mId === 'parking_master') {
       var bay = this.currentMission.parkingBay;
       var pdx = Math.abs(carPhysics.x - bay.x);
       var pdz = Math.abs(carPhysics.z - bay.z);
-      var inside = pdx < 2.35 && pdz < 1.5;
-      var aligned = Math.abs(Math.sin(carPhysics.heading)) > 0.85;
-      var slow = Math.abs(carPhysics.forwardVel) < 1.7;
+      var inside = pdx < 2.6 && pdz < 1.65;
+      var aligned = Math.abs(Math.sin(carPhysics.heading)) > 0.80;
+      var slow = Math.abs(carPhysics.forwardVel) < 1.85;
 
       if (inside && aligned && slow) {
         this.parkHoldTimer += dt;
         this.parkingBayOutlineMat.color.setHex(0x22c55e);
         this.parkingBayOutlineMat.opacity = 0.55 + Math.sin(this.elapsed * 12) * 0.15;
-        if (this.parkHoldTimer >= 1.1) {
+        if (this.parkHoldTimer >= 1.0) {
           this.active = false;
           this.score += 300;
-          return { status: 'completed', reason: 'Cleanly parked inside the bay!' };
+          return { status: 'completed', reason: 'Vehicle cleanly parked inside the bay!' };
         }
       } else {
         this.parkHoldTimer = Math.max(0, this.parkHoldTimer - dt * 2.5);
@@ -661,40 +572,40 @@
 
   MissionManager.prototype.getHudInfo = function (carPhysics) {
     if (!this.currentMission) return {};
-    var mId = this.currentMission.id;
+    var m = this.currentMission;
+    var mId = m.id;
     var objectiveText = '';
     var target = null;
     var distanceToTarget = null;
 
     if (mId === 'free_drive') {
       objectiveText = 'Explore the city freely';
-    } else if (mId === 'police_chase' && this.suspect) {
-      objectiveText = 'Intercept Fleeing Suspect';
-      target = this.suspect;
-    } else if (mId === 'delivery') {
-      objectiveText = 'Delivery ' + (this.deliveryIdx + 1) + ' / ' + this.deliveryStops.length;
-      target = this.deliveryStops[this.deliveryIdx];
-    } else if (mId === 'taxi_mission') {
-      var fare = this.taxiFares[this.taxiIdx];
-      objectiveText = (this.taxiHasPassenger ? 'Drop off Fare ' : 'Pick up Fare ') + (this.taxiIdx + 1) + ' / ' + this.taxiFares.length;
-      target = fare ? (this.taxiHasPassenger ? fare.dropoff : fare.pickup) : null;
-    } else if (mId === 'racing') {
-      var pos = 1;
-      for (var r = 0; r < this.racers.length; r++) {
-        if (this.racers[r].finished || this.racers[r].cpIdx > this.checkpointIndex) pos++;
-      }
-      objectiveText = 'Pos ' + pos + '/3 • Gate ' + (this.checkpointIndex + 1) + '/' + this.checkpoints.length;
-      target = this.checkpoints[this.checkpointIndex];
-    } else if (mId === 'checkpoint') {
+    } else if (mId === 'city_speed') {
       objectiveText = 'Checkpoint ' + (this.checkpointIndex + 1) + ' / ' + this.checkpoints.length;
       target = this.checkpoints[this.checkpointIndex];
-    } else if (mId === 'parking') {
+    } else if (mId === 'traffic_racer') {
+      objectiveText = 'Gate ' + (this.checkpointIndex + 1) + '/' + this.checkpoints.length + ' • Hits ' + this.collisions + '/' + m.maxCollisions;
+      target = this.checkpoints[this.checkpointIndex];
+    } else if (mId === 'police_chase') {
+      var cpText = this.checkpointIndex < this.checkpoints.length
+        ? ('CP ' + (this.checkpointIndex + 1) + '/' + this.checkpoints.length + ' • ')
+        : '';
+      objectiveText = cpText + 'Intercept Suspect';
+      target = this.suspect;
+    } else if (mId === 'parking_master') {
       objectiveText = this.parkHoldTimer > 0.05
-        ? 'Holding Park... ' + Math.min(100, Math.round((this.parkHoldTimer / 1.1) * 100)) + '%'
-        : 'Park in Bay (Hits ' + this.collisions + '/' + this.currentMission.maxCollisions + ')';
-      target = this.currentMission.parkingBay;
-    } else if (mId === 'coins') {
-      objectiveText = 'Coins ' + this.sessionCoins + ' / ' + this.currentMission.targetCoins;
+        ? 'Holding Park... ' + Math.min(100, Math.round((this.parkHoldTimer / 1.0) * 100)) + '%'
+        : 'Park in Bay (Hits ' + this.collisions + '/' + m.maxCollisions + ')';
+      target = m.parkingBay;
+    } else if (mId === 'delivery_challenge') {
+      objectiveText = 'Delivery ' + (this.deliveryIdx + 1) + ' / ' + this.deliveryStops.length;
+      target = this.deliveryStops[this.deliveryIdx];
+    } else if (mId === 'highway_speed_run') {
+      var spdStr = this.targetSpeedReached
+        ? (m.targetSpeedKmh + '+ KM/H ✓')
+        : ('Peak ' + this.peakSpeedKmh + '/' + m.targetSpeedKmh + ' KM/H');
+      objectiveText = spdStr + ' • Gate ' + (this.checkpointIndex + 1) + '/' + this.checkpoints.length;
+      target = this.checkpoints[this.checkpointIndex];
     }
 
     if (target && carPhysics) {
@@ -708,22 +619,29 @@
     };
   };
 
-  MissionManager.prototype.computeFinalResult = function (status) {
+  MissionManager.prototype.computeFinalResult = function (status, rewardAlreadyClaimed) {
     var m = this.currentMission;
     var won = status === 'completed';
     var timeBonus = won && m.timeLimit > 0 ? Math.round(this.timeLeft * 12) : 0;
     var cleanBonus = won ? Math.max(0, 200 - this.collisions * 40) : 0;
     var totalScore = won ? (this.score + timeBonus + cleanBonus + 300) : this.score;
-    var coinsEarned = won ? (m.rewardCoins + this.sessionCoins) : Math.floor(this.sessionCoins * 0.5);
+
+    // Award coins ONLY on successful completion, and NEVER twice for the same mission reward
+    var coinsEarned = 0;
+    if (won) {
+      if (m.id === 'free_drive') {
+        coinsEarned = this.sessionCoins;
+      } else if (!rewardAlreadyClaimed) {
+        coinsEarned = m.rewardCoins;
+      }
+    }
 
     var stars = 0;
     if (won) {
       stars = 1;
-      if (m.id === 'racing') {
-        stars = this.rivalsFinished === 0 ? 3 : (this.rivalsFinished === 1 ? 2 : 1);
-      } else if (m.timeLimit > 0) {
-        if (this.timeLeft >= m.timeLimit * 0.25 && this.collisions <= 2) stars = 2;
-        if (this.timeLeft >= m.timeLimit * 0.42 && this.collisions === 0) stars = 3;
+      if (m.timeLimit > 0) {
+        if (this.timeLeft >= m.timeLimit * 0.22 && this.collisions <= 2) stars = 2;
+        if (this.timeLeft >= m.timeLimit * 0.40 && this.collisions === 0) stars = 3;
       } else {
         stars = 3;
       }
@@ -731,6 +649,7 @@
 
     return {
       won: won,
+      rewardAlreadyClaimed: !!rewardAlreadyClaimed,
       timeTaken: this.elapsed,
       coinsCollected: coinsEarned,
       sessionCoins: this.sessionCoins,

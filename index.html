@@ -31,7 +31,7 @@
         <div>
           <span class="pill-tag">3D CITY DRIVING SIMULATOR</span>
           <h1 class="game-title">APEX DRIVE <span>3D</span></h1>
-          <p class="game-subtitle">BMW E46 M3 GTR 3D city driving, live traffic &amp; 8 game modes</p>
+          <p class="game-subtitle">4 GLB vehicles, live city traffic &amp; 6 progressive missions</p>
         </div>
         <div class="menu-badges">
           <div class="stat-pill">
@@ -84,10 +84,10 @@
       <div class="modal-header">
         <div>
           <h2>Vehicle Garage</h2>
-          <p class="muted">Inspect specs &amp; customize BMW E46 M3 GTR paint</p>
+          <p class="muted">Browse all 4 vehicles &amp; customize paint where supported</p>
         </div>
         <div class="header-right">
-          <div class="stat-pill"><span class="coin-dot">🪙</span> <span class="bank-coins-val">80</span></div>
+          <div class="stat-pill"><span class="coin-dot">🪙</span> <span class="bank-coins-val">120</span></div>
           <button id="btn-garage-back" class="btn btn-ghost btn-sm">← Back</button>
         </div>
       </div>
@@ -95,11 +95,16 @@
       <div class="garage-layout">
         <div class="garage-stage">
           <canvas id="garage-canvas"></canvas>
+          <div class="garage-nav">
+            <button id="btn-garage-prev" class="btn btn-icon" aria-label="Previous Vehicle" title="Previous Vehicle">◀</button>
+            <button id="btn-garage-next" class="btn btn-icon" aria-label="Next Vehicle" title="Next Vehicle">▶</button>
+          </div>
         </div>
 
         <div class="garage-info">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <span id="garage-car-cat" class="pill-tag" style="margin-bottom:0;">Track Coupe</span>
+            <span id="garage-car-index" class="car-index-pill">1 / 4</span>
           </div>
           <h3 id="garage-car-name">BMW E46 M3 GTR</h3>
           <p id="garage-car-desc" class="muted"></p>
@@ -252,9 +257,8 @@
             <strong>Gas / Reverse / Brake</strong> pedals simultaneously for smooth multi-touch driving.
           </p>
           <p class="muted" style="margin-top: 0.75rem;">
-            Complete <strong>Checkpoint</strong>, <strong>Parking</strong>, <strong>Coin Collection</strong>,
-            <strong>Obstacle</strong>, and <strong>Time Trial</strong> challenges to earn coins and unlock
-            faster vehicles in the <strong>Garage</strong>.
+            Choose between <strong>BMW E46 M3 GTR</strong>, <strong>New Sports Car</strong>, <strong>Lamborghini</strong>,
+            and <strong>Police Car</strong> in the Garage, and clear all 6 progressive city missions to earn coin rewards.
           </p>
         </div>
       </div>
@@ -341,6 +345,7 @@
       <h2 id="result-title" class="result-win">Mission Completed!</h2>
       <p id="result-reason" class="muted" style="text-align:center;"></p>
       <div id="result-stars" class="result-stars"></div>
+      <div id="result-reward-note" class="result-reward-note hidden"></div>
 
       <div class="result-stats">
         <div class="res-box">

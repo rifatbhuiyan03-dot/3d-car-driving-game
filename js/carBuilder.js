@@ -1,6 +1,6 @@
 /**
  * GLB Vehicle & Environment Asset Loader & Instance Builder
- * - Loads BMW E46 M3 GTR (models/Cars models/BMW.glb), city.glb, tree1.glb, and tree2.glb
+ * - Loads BMW.glb, carss.glb, lamborgini..glb, policecar.glb, city.glb, tree1.glb, and tree2.glb
  * - Preserves original materials, decals, glass, and colors (with non-destructive Custom Color option)
  * - Removes SketchUp edge lines & stray reference planes (mesh-32 / [Color A05])
  * - Splits wheel meshes around exact axle centers for steering & rotation without detachment
@@ -95,11 +95,18 @@
     if (customMatCache[key]) return customMatCache[key];
 
     var mat = origMat.clone();
-    mat.color = new THREE.Color(hexInt);
-    if (carDef.defaultColor === 'black' || carDef.defaultColor === 'grey') {
-      // Gently tint dark vertex-colored paint so chosen custom color reads cleanly without losing panel detail
-      mat.emissive = new THREE.Color(hexInt);
-      mat.emissiveIntensity = 0.26;
+    if (carDef.customColorMode === 'tint_emissive') {
+      var targetCol = new THREE.Color(hexInt);
+      mat.color = new THREE.Color(0xffffff).lerp(targetCol, 0.55);
+      mat.emissive = targetCol;
+      mat.emissiveIntensity = 0.42;
+    } else {
+      mat.color = new THREE.Color(hexInt);
+      if (carDef.defaultColor === 'black' || carDef.defaultColor === 'grey') {
+        // Gently tint dark vertex-colored paint so chosen custom color reads cleanly without losing panel detail
+        mat.emissive = new THREE.Color(hexInt);
+        mat.emissiveIntensity = 0.26;
+      }
     }
     mat.needsUpdate = true;
     customMatCache[key] = mat;
@@ -373,6 +380,125 @@
     });
   }
 
+  function splitCarWheelsByZones(scene, zoneCfg) {
+    if (!zoneCfg) return;
+    scene.updateMatrixWorld(true);
+
+    var rSq = zoneCfg.r * zoneCfg.r;
+    var zones = {
+      'wheel-front-left':  { minX: zoneCfg.flX[0], maxX: zoneCfg.flX[1], cy: zoneCfg.cy, cz: zoneCfg.frontZ, rSq: rSq },
+      'wheel-front-right': { minX: zoneCfg.frX[0], maxX: zoneCfg.frX[1], cy: zoneCfg.cy, cz: zoneCfg.frontZ, rSq: rSq },
+      'wheel-back-left':   { minX: zoneCfg.rlX[0], maxX: zoneCfg.rlX[1], cy: zoneCfg.cy, cz: zoneCfg.rearZ,  rSq: rSq },
+      'wheel-back-right':  { minX: zoneCfg.rrX[0], maxX: zoneCfg.rrX[1], cy: zoneCfg.cy, cz: zoneCfg.rearZ,  rSq: rSq }
+    };
+
+    var corners = {
+      'wheel-front-left':  { parts: [], box: new THREE.Box3() },
+      'wheel-front-right': { parts: [], box: new THREE.Box3() },
+      'wheel-back-left':   { parts: [], box: new THREE.Box3() },
+      'wheel-back-right':  { parts: [], box: new THREE.Box3() }
+    };
+
+    var meshes = [];
+    scene.traverse(function (child) {
+      if (child.isMesh && child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
+        meshes.push(child);
+      }
+    });
+
+    var vPos = new THREE.Vector3();
+    var zoneKeys = Object.keys(zones);
+
+    meshes.forEach(function (mesh) {
+      var geo = mesh.geometry;
+      var posAttr = geo.attributes.position;
+      var idxAttr = geo.index;
+      var triVertCount = idxAttr ? idxAttr.count : posAttr.count;
+      var buckets = {
+        'wheel-front-left':  {},
+        'wheel-front-right': {},
+        'wheel-back-left':   {},
+        'wheel-back-right':  {}
+      };
+      var keepBucket = {};
+      var extractedAny = false;
+      var triVerts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      var triIndices = [0, 0, 0];
+
+      for (var t = 0; t + 2 < triVertCount; t += 3) {
+        for (var k = 0; k < 3; k++) {
+          var vi = idxAttr ? idxAttr.getX(t + k) : (t + k);
+          triIndices[k] = vi;
+          vPos.fromBufferAttribute(posAttr, vi).applyMatrix4(mesh.matrixWorld);
+          triVerts[k].copy(vPos);
+        }
+
+        var matched = null;
+        for (var zi = 0; zi < zoneKeys.length; zi++) {
+          var zk = zoneKeys[zi];
+          var z = zones[zk];
+          var allInside = true;
+          for (var k2 = 0; k2 < 3; k2++) {
+            var tv = triVerts[k2];
+            if (tv.x < z.minX || tv.x > z.maxX) { allInside = false; break; }
+            var dy = tv.y - z.cy;
+            var dz = tv.z - z.cz;
+            if (dy * dy + dz * dz > z.rSq) { allInside = false; break; }
+          }
+          if (allInside) { matched = zk; break; }
+        }
+
+        if (matched) {
+          extractedAny = true;
+          for (var k3 = 0; k3 < 3; k3++) corners[matched].box.expandByPoint(triVerts[k3]);
+          appendTriangleToBucket(geo, triIndices, triVerts, buckets[matched]);
+        } else {
+          appendTriangleToBucket(geo, triIndices, triVerts, keepBucket);
+        }
+      }
+
+      if (extractedAny) {
+        Object.keys(buckets).forEach(function (cname) {
+          var b = buckets[cname];
+          if (b.position && b.position.length > 0) {
+            corners[cname].parts.push({ geo: buildGeoFromBucket(geo, b), material: mesh.material });
+          }
+        });
+        if (keepBucket.position && keepBucket.position.length > 0) {
+          var newBodyGeo = buildGeoFromBucket(geo, keepBucket);
+          newBodyGeo.computeBoundingSphere();
+          mesh.geometry = newBodyGeo;
+        } else if (mesh.parent) {
+          mesh.parent.remove(mesh);
+        }
+      }
+    });
+
+    Object.keys(corners).forEach(function (cname) {
+      var info = corners[cname];
+      if (info.parts.length === 0 || info.box.isEmpty()) return;
+
+      var center = new THREE.Vector3();
+      info.box.getCenter(center);
+
+      var wheelGroup = new THREE.Group();
+      wheelGroup.name = cname;
+      wheelGroup.position.copy(center);
+      wheelGroup.userData.wheelRadius = Math.max(0.20, (info.box.max.y - info.box.min.y) * 0.5);
+
+      info.parts.forEach(function (part) {
+        part.geo.translate(-center.x, -center.y, -center.z);
+        part.geo.computeBoundingSphere();
+        var subMesh = new THREE.Mesh(part.geo, part.material);
+        subMesh.castShadow = true;
+        subMesh.receiveShadow = true;
+        wheelGroup.add(subMesh);
+      });
+
+      scene.add(wheelGroup);
+    });
+  }
+
   function cleanSketchUpScene(scene) {
     var toRemove = [];
     scene.traverse(function (child) {
@@ -398,6 +524,8 @@
     cleanSketchUpScene(scene);
     if (carDef.wheelMode === 'split' || carDef.wheelMode === 'split_with_rims') {
       splitCarWheels(scene, carDef.wheelMode === 'split_with_rims');
+    } else if (carDef.wheelMode === 'split_zones' && carDef.wheelZones) {
+      splitCarWheelsByZones(scene, carDef.wheelZones);
     }
     return scene;
   }
