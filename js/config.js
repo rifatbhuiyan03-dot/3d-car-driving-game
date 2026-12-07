@@ -1,8 +1,8 @@
 /**
- * Game Configuration — Integrated Models from:
- * - models/Cars models/ (BMW.glb, Cars.glb, cars3.glb, carss.glb)
- * - models/City models/ (city.glb)
- * - models/Tree models/ (tree1.glb, tree2.glb)
+ * Game Configuration — Single-Car BMW E46 M3 GTR Driving Simulator
+ * - models/Cars models/BMW.glb
+ * - models/City models/city.glb
+ * - models/Tree models/tree1.glb, tree2.glb
  */
 (function (global) {
   'use strict';
@@ -29,7 +29,7 @@
     tree2: 'models/Tree models/tree2.glb'
   };
 
-  // All 4 distinct vehicle models inspected from models/Cars models/
+  // Single playable vehicle: BMW E46 M3 GTR (models/Cars models/BMW.glb)
   var CARS = [
     {
       id: 'bmw_m3_gtr',
@@ -55,84 +55,6 @@
         driftGrip: 3.4,
         halfWidth: 1.06,
         halfLength: 2.35
-      }
-    },
-    {
-      id: 'chevy_nova',
-      name: 'Classic Muscle SS',
-      category: 'Muscle Coupe',
-      glb: 'models/Cars models/Cars.glb',
-      scale: 1.08,
-      rotY: 0, // Raw model front already faces -Z
-      wheelMode: 'split_with_rims',
-      defaultColor: 'red',
-      allowCustomColor: true,
-      price: 0,
-      description: 'Deep-red vintage Super Sport muscle coupe with chrome trim, tan interior, and deep-dish white wheels.',
-      stats: { speed: 88, accel: 90, handling: 84 },
-      physics: {
-        maxSpeed: 42,
-        reverseSpeed: 15,
-        accel: 27,
-        brakeForce: 39,
-        handbrakeDrag: 2.3,
-        turnSpeed: 2.55,
-        grip: 9.2,
-        driftGrip: 3.1,
-        halfWidth: 0.96,
-        halfLength: 2.38
-      }
-    },
-    {
-      id: 'shelby_gt500',
-      name: 'V8 Muscle Eleanor',
-      category: 'Custom Fastback',
-      glb: 'models/Cars models/cars3.glb',
-      scale: 0.24,
-      rotY: Math.PI, // Raw model front faces +Z
-      wheelMode: 'combined',
-      defaultColor: 'black',
-      allowCustomColor: true,
-      price: 0,
-      description: 'Matte-black custom fastback featuring an exposed red V8 supercharger, side exhausts, and red sport interior.',
-      stats: { speed: 92, accel: 95, handling: 86 },
-      physics: {
-        maxSpeed: 44,
-        reverseSpeed: 15,
-        accel: 30,
-        brakeForce: 40,
-        handbrakeDrag: 2.35,
-        turnSpeed: 2.60,
-        grip: 9.4,
-        driftGrip: 3.2,
-        halfWidth: 1.08,
-        halfLength: 2.38
-      }
-    },
-    {
-      id: 'apex_hypercar',
-      name: 'Apex GT Hypercar',
-      category: 'Exotic Supercar',
-      glb: 'models/Cars models/carss.glb',
-      scale: 0.42,
-      rotY: Math.PI, // Raw model front faces +Z
-      wheelMode: 'combined',
-      defaultColor: 'white',
-      allowCustomColor: true,
-      price: 0,
-      description: 'Widebody pearl-white exotic track hypercar with sculpted aero splitter, side intakes, and ultra-low stance.',
-      stats: { speed: 98, accel: 96, handling: 96 },
-      physics: {
-        maxSpeed: 48,
-        reverseSpeed: 17,
-        accel: 31,
-        brakeForce: 45,
-        handbrakeDrag: 2.5,
-        turnSpeed: 2.85,
-        grip: 10.4,
-        driftGrip: 3.6,
-        halfWidth: 1.12,
-        halfLength: 2.30
       }
     }
   ];

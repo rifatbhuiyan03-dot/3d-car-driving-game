@@ -222,7 +222,7 @@
   };
 
   MissionManager.prototype._setupPoliceChase = function (missionDef) {
-    var suspectCar = global.GameConfig.getCarById('apex_hypercar');
+    var suspectCar = global.GameConfig.CARS[0];
     var visual = global.CarFactory.createCarMesh(suspectCar, null, false);
     this.missionGroup.add(visual.root);
 
@@ -263,9 +263,10 @@
 
   MissionManager.prototype._setupRacing = function (missionDef) {
     this._setupCheckpoints(missionDef.checkpoints, missionDef.spawn);
+    var baseId = global.GameConfig.CARS[0].id;
     var rivalSpecs = [
-      { carId: 'chevy_nova', offsetX: -4.2, speed: 34.5 },
-      { carId: 'shelby_gt500', offsetX: 4.2, speed: 32.5 }
+      { carId: baseId, offsetX: -4.2, speed: 34.5 },
+      { carId: baseId, offsetX: 4.2, speed: 32.5 }
     ];
     for (var i = 0; i < rivalSpecs.length; i++) {
       var spec = rivalSpecs[i];

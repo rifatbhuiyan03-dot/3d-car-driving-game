@@ -378,14 +378,6 @@
     click('btn-next-mission', function () { self.startNextMission(); });
     click('btn-result-menu', function () { self.exitToMenu(); });
 
-    click('btn-garage-prev', function () {
-      self.garageCarIndex = (self.garageCarIndex - 1 + CFG.CARS.length) % CFG.CARS.length;
-      self._refreshGarageView();
-    });
-    click('btn-garage-next', function () {
-      self.garageCarIndex = (self.garageCarIndex + 1) % CFG.CARS.length;
-      self._refreshGarageView();
-    });
     click('btn-garage-action', function () {
       self._handleGaragePrimaryAction();
     });
@@ -810,9 +802,7 @@
   };
 
   Game.prototype._refreshGarageView = function () {
-    var carDef = CFG.CARS[this.garageCarIndex];
-    var isUnlocked = this.save.unlockedCars.includes(carDef.id);
-    var isSelected = this.save.selectedCar === carDef.id;
+    var carDef = CFG.CARS[0];
     var colorPref = CFG.resolveCarColorPref(this.save, carDef);
 
     if (this.garageCarRoot) {
@@ -833,13 +823,6 @@
       }
     }
 
-    var prevBtn = document.getElementById('btn-garage-prev');
-    var nextBtn = document.getElementById('btn-garage-next');
-    var multiCars = CFG.CARS.length > 1;
-    if (prevBtn) prevBtn.disabled = !multiCars;
-    if (nextBtn) nextBtn.disabled = !multiCars;
-
-    document.getElementById('garage-car-index').textContent = (this.garageCarIndex + 1) + ' / ' + CFG.CARS.length;
     document.getElementById('garage-car-name').textContent = carDef.name;
     document.getElementById('garage-car-cat').textContent = carDef.category;
     document.getElementById('garage-car-desc').textContent = carDef.description;
@@ -851,54 +834,30 @@
     this._updateGaragePaintUI();
 
     var actionBtn = document.getElementById('btn-garage-action');
-    actionBtn.className = 'btn btn-lg';
-    if (isSelected) {
-      actionBtn.textContent = 'Equipped ✓';
-      actionBtn.classList.add('btn-success');
-      actionBtn.disabled = true;
-    } else if (isUnlocked) {
-      actionBtn.textContent = 'Select Vehicle';
-      actionBtn.classList.add('btn-primary');
-      actionBtn.disabled = false;
-    } else {
-      actionBtn.textContent = 'Unlock Vehicle (🪙 ' + carDef.price + ')';
-      actionBtn.classList.add(this.save.coins >= carDef.price ? 'btn-accent' : 'btn-locked');
-      actionBtn.disabled = false;
-    }
+    actionBtn.className = 'btn btn-lg btn-primary';
+    actionBtn.textContent = 'Select Vehicle';
+    actionBtn.disabled = false;
 
     this._updateMenuMeta();
   };
 
   Game.prototype._handleGaragePrimaryAction = function () {
-    var carDef = CFG.CARS[this.garageCarIndex];
-    var isUnlocked = this.save.unlockedCars.includes(carDef.id);
+    var carDef = CFG.CARS[0];
+    this.save.selectedCar = carDef.id;
+    CFG.StorageManager.save(this.save);
+    this._initCar();
+    this._updateMenuMeta();
 
-    if (isUnlocked) {
-      this.save.selectedCar = carDef.id;
-      CFG.StorageManager.save(this.save);
-      this._initCar();
-      this._refreshGarageView();
-      return;
-    }
-
-    if (this.save.coins >= carDef.price) {
-      this.save.coins -= carDef.price;
-      this.save.unlockedCars.push(carDef.id);
-      this.save.selectedCar = carDef.id;
-      CFG.StorageManager.save(this.save);
-      global.SoundEngine.playMissionWin();
-      this._initCar();
-      this._refreshGarageView();
-    } else {
-      var needed = carDef.price - this.save.coins;
-      global.SoundEngine.playCollision(0.4);
-      var actionBtn = document.getElementById('btn-garage-action');
-      actionBtn.textContent = 'Need ' + needed + ' more coins!';
-      var self = this;
-      setTimeout(function () {
-        if (self.state === 'GARAGE') self._refreshGarageView();
-      }, 1500);
-    }
+    var actionBtn = document.getElementById('btn-garage-action');
+    actionBtn.className = 'btn btn-lg btn-success';
+    actionBtn.textContent = 'Selected ✓';
+    var self = this;
+    setTimeout(function () {
+      if (self.state === 'GARAGE') {
+        actionBtn.className = 'btn btn-lg btn-primary';
+        actionBtn.textContent = 'Select Vehicle';
+      }
+    }, 1200);
   };
 
   /* ---------------- PARTICLES ---------------- */

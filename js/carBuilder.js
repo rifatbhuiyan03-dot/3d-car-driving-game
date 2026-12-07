@@ -1,10 +1,9 @@
 /**
  * GLB Vehicle & Environment Asset Loader & Instance Builder
- * - Loads ONLY real GLB files from models/Cars models/, models/City models/, models/Tree models/
+ * - Loads BMW E46 M3 GTR (models/Cars models/BMW.glb), city.glb, tree1.glb, and tree2.glb
  * - Preserves original materials, decals, glass, and colors (with non-destructive Custom Color option)
  * - Removes SketchUp edge lines & stray reference planes (mesh-32 / [Color A05])
- * - Fixes wheel detachment via true axle-centered wheel splitting (including rim capture on Cars.glb)
- *   and safe unified handling for combined-geometry vehicles (cars3.glb, carss.glb)
+ * - Splits wheel meshes around exact axle centers for steering & rotation without detachment
  * - Surfaces explicit loading errors with zero placeholder/box fallbacks
  */
 (function (global) {
